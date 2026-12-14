@@ -2,3 +2,4 @@ backups/
 dist/
 bin/
 obj/
+ci/work/

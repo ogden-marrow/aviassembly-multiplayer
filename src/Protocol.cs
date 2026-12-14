@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3 }
+    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3, OfferSave = 4, RequestSave = 5, Save = 6, Change = 7, StopSharing = 8 }
 
     public struct PartData
     {
@@ -45,7 +45,7 @@ namespace AviassemblyMultiplayer
     /// <summary>Wire format. Everything read here comes from another player, so every size is bounded.</summary>
     public static class Protocol
     {
-        public const string Version = "1";
+        public const string Version = "2";
         public const int MaxParts = 4000;
         // Steam drops unreliable packets above 1200 bytes.
         public const int MaxStateBytes = 1150;
@@ -75,21 +75,9 @@ namespace AviassemblyMultiplayer
             return ms.ToArray();
         }
 
-        public static List<PartData> ReadPlane(byte[] data, int length, out int id)
+        public static List<PartData> ReadPlane(byte[] data, out int id)
         {
-            using var raw = new MemoryStream();
-            using (var gz = new GZipStream(new MemoryStream(data, 1, length - 1), CompressionMode.Decompress))
-            {
-                var buffer = new byte[16384];
-                int n;
-                while ((n = gz.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    raw.Write(buffer, 0, n);
-                    if (raw.Length > MaxPlaneBytes) throw new InvalidDataException("plane too large");
-                }
-            }
-            raw.Position = 0;
-            using var r = new BinaryReader(raw);
+            using var r = new BinaryReader(new MemoryStream(Unzip(data, 1, MaxPlaneBytes)));
             id = r.ReadInt32();
             int count = r.ReadInt32();
             if (count < 0 || count > MaxParts) throw new InvalidDataException("bad part count " + count);
@@ -151,6 +139,20 @@ namespace AviassemblyMultiplayer
             return s;
         }
 
+        public static byte[] Unzip(byte[] data, int start, int limit)
+        {
+            using var raw = new MemoryStream();
+            using var gz = new GZipStream(new MemoryStream(data, start, data.Length - start), CompressionMode.Decompress);
+            var buffer = new byte[16384];
+            int n;
+            while ((n = gz.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                raw.Write(buffer, 0, n);
+                if (raw.Length > limit) throw new InvalidDataException("packet too large");
+            }
+            return raw.ToArray();
+        }
+
         static void Write(BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         static void Write(BinaryWriter w, Quaternion q) { w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
         static void Write(BinaryWriter w, ProceduralFuselageSide s)
@@ -161,7 +163,7 @@ namespace AviassemblyMultiplayer
             w.Write(s.hallowness);
         }
 
-        static float ReadFloat(BinaryReader r)
+        public static float ReadFloat(BinaryReader r)
         {
             float f = r.ReadSingle();
             if (float.IsNaN(f) || float.IsInfinity(f)) throw new InvalidDataException("bad number");

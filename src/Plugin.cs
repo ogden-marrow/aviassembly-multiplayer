@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.1.0")]
+    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.2.0")]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource Log;
@@ -40,8 +40,10 @@ namespace AviassemblyMultiplayer
         ConfigEntry<bool> echo;
         float nextSend, nextRefresh, nextError, lastError;
         GameUI ui;
+        SharedSave shared;
 
         public SteamSession Steam => steam;
+        public SharedSave Shared => shared;
         public string MenuKey => menuKey.Value.ToString();
         public bool Echo { get => echo.Value; set => echo.Value = value; }
         /// <summary>True for a while after something inside the mod failed.</summary>
@@ -52,7 +54,9 @@ namespace AviassemblyMultiplayer
             menuKey = key;
             echo = echoMode;
             ui = new GameUI(this);
-            steam.PeerLeft += (id, name) => { Remove(id); ui.Toast(name + " left"); };
+            shared = new SharedSave(Send, () => steam.Peers.Keys, NameOf, ui.Toast);
+            steam.PeerLeft += (id, name) => { Remove(id); ui.Toast(name + " left"); shared.PeerLeft(id, name); };
+            steam.Leaving += shared.Stop;
             steam.PeerJoined += name => ui.Toast(name + " joined");
         }
 
@@ -80,6 +84,7 @@ namespace AviassemblyMultiplayer
                 if (!echo.Value) Remove(EchoPeer);
             }
             steam.Receive(Handle);
+            shared.Tick();
             for (int n = echoQueue.Count; n > 0; n--) Handle(EchoPeer, echoQueue.Dequeue());
 
             if (Time.unscaledTime < nextSend) return;
@@ -128,7 +133,7 @@ namespace AviassemblyMultiplayer
                         Send(from, local.PlaneMessage, true);
                         break;
                     case MessageType.Plane:
-                        var parts = Protocol.ReadPlane(data, data.Length, out int id);
+                        var parts = Protocol.ReadPlane(data, out int id);
                         Remote(from).Build(id, parts);
                         Plugin.Log.LogInfo($"Built {NameOf(from)}'s plane: {parts.Count} parts");
                         break;
@@ -139,6 +144,9 @@ namespace AviassemblyMultiplayer
                         // Part prefabs only exist once a game is loaded, so ask when we are flying too.
                         if (remote.Needs(state.PlaneId) && LocalPlane.Flying && !Recently(lastRequest, from, 2f))
                             Send(from, Protocol.RequestPlane(), true);
+                        break;
+                    default:
+                        shared.Handle(from, data);
                         break;
                 }
             }

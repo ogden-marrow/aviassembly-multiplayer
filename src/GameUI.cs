@@ -29,8 +29,8 @@ namespace AviassemblyMultiplayer
         GameObject canvas, panel, dim, pill, invite, toast;
         Image pillDot, panelDot;
         TextMeshProUGUI pillText, statusText, inviteText, toastText, testText, help;
-        GameObject host, join, inviteButton, copy, leave, playersCard;
-        TextMeshProUGUI copyText;
+        GameObject host, join, inviteButton, shareButton, copy, leave, playersCard;
+        TextMeshProUGUI copyText, shareText;
         readonly List<(GameObject row, TextMeshProUGUI name, TextMeshProUGUI state)> rows = new List<(GameObject, TextMeshProUGUI, TextMeshProUGUI)>();
         readonly List<TextMeshProUGUI> tags = new List<TextMeshProUGUI>();
         GameObject menuButton, pauseButton;
@@ -87,10 +87,14 @@ namespace AviassemblyMultiplayer
             inviteButton.SetActive(steam.Connected);
             copy.SetActive(steam.Connected);
             leave.SetActive(steam.Connected);
+            var shared = mod.Shared;
+            bool sharing = shared.State != SharedSave.Role.None;
+            shareButton.SetActive(steam.Connected && (sharing || shared.CanShare || shared.CanJoin));
+            shareText.text = sharing ? "Stop sharing" : shared.CanJoin ? $"Play in {Plain(shared.Partner)}'s save" : "Share my save";
             copyText.text = Time.unscaledTime < copiedUntil ? "Copied" : "Copy lobby code";
             testText.text = mod.Echo ? "Solo test: on" : "Solo test: off";
             help.text = mod.Echo ? "Take off and a copy of your plane flies beside you."
-                : steam.Connected ? "Everyone loads the same map, then takes off."
+                : steam.Connected ? SharingHelp(shared)
                 : "To join, accept a Steam invite or copy a lobby code.";
 
             var list = mod.Players().ToList();
@@ -103,6 +107,19 @@ namespace AviassemblyMultiplayer
                 rows[i].name.text = Plain(list[i].name);
                 rows[i].state.text = list[i].state;
             }
+        }
+
+        static string SharingHelp(SharedSave shared)
+        {
+            switch (shared.State)
+            {
+                case SharedSave.Role.Host: return "Your save is shared. Friends who join it earn and spend the same money.";
+                case SharedSave.Role.Loading: return $"Getting {Plain(shared.Partner)}'s save...";
+                case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s money, parts, map and missions.";
+            }
+            if (shared.CanJoin) return "You get your own copy. Your saves are not touched.";
+            if (shared.Offer != 0) return $"{Plain(shared.Partner)} is sharing their save. Go to the title screen to join it.";
+            return shared.CanShare ? "Share your save to play one campaign together." : "Load a game and take off to see each other.";
         }
 
         // Player names are other people's text: keep TextMeshPro from reading tags in them.
@@ -229,6 +246,12 @@ namespace AviassemblyMultiplayer
             host = Button(panel.transform, "Host a game", Orange, mod.Steam.Host, out _);
             join = Button(panel.transform, "Join with copied code", Grey, () => mod.Steam.Join(GUIUtility.systemCopyBuffer), out _);
             inviteButton = Button(panel.transform, "Invite friends", Orange, mod.Steam.Invite, out _);
+            shareButton = Button(panel.transform, "Share my save", Grey, () =>
+            {
+                if (mod.Shared.State != SharedSave.Role.None) mod.Shared.Stop();
+                else if (mod.Shared.CanJoin) mod.Shared.Join();
+                else mod.Shared.Share();
+            }, out shareText);
             copy = Button(panel.transform, "Copy lobby code", Grey, () =>
             {
                 GUIUtility.systemCopyBuffer = mod.Steam.Code;

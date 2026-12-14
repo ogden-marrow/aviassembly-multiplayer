@@ -1,6 +1,6 @@
 {
   "name": "AviassemblyMultiplayer",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "",
   "description": "See your friends' planes fly in your world, over Steam. Early version.",
   "dependencies": ["BepInEx-BepInExPack-5.4.2305"]

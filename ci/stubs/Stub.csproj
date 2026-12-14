@@ -1,0 +1,17 @@
+<!-- Builds one stand-in library: dotnet build -p:Stub=<name> -p:Managed=<folder>. Later ones use earlier ones. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>$(Stub)</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+    <NoWarn>CS0649;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Stub).cs" />
+    <Reference Include="$(Managed)/*.dll" Exclude="$(Managed)/$(Stub).dll" Private="false" />
+  </ItemGroup>
+</Project>

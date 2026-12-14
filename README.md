@@ -1,6 +1,6 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world, over Steam. Early version (0.1.0).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.2.0).
 
 ![Two planes on a runway](docs/flying.jpg)
 
@@ -14,13 +14,23 @@ An unofficial fan mod, not affiliated with the developer of Aviassembly.
 4. Friends accept the invite, or copy the lobby code and click **Join with copied code**. Lobbies are open to Steam friends only.
 5. Everyone loads the same map (any campaign save, or the same sandbox map) and takes off.
 
+## Shared saves
+
+1. One player loads a save and clicks **Share my save**.
+2. Friends, from the title screen, open Multiplayer and click **Play in _name_'s save**. They start in the hangar.
+3. From then on you all have the same money, scrap, unlocked parts, explored map, missions, random missions and put-out fires.
+
+Friends play in a copy named `Shared - name`, and their own saves are not touched. Joining the same player again replaces that copy with theirs (the previous one is kept as `.plane.bak`). When sharing stops, everyone keeps their copy. Only the sharing player's save collects what everyone did while they play, so save it as you normally would.
+
+Cargo, plane designs and where you are stay your own. Story scenes play for each player, and Steam achievements that follow from shared missions unlock for everyone. If two players unlock the same part or deliver the same mission in the same instant, it can count twice.
+
 To check it alone, turn on **Solo test**: a copy of your own plane flies beside you.
 
-## What is shared
+## Planes
 
-Planes with their shape and paint, movement, propellers, rotating parts, lost parts and explosions. Up to 8 players.
+Seen by each other: planes with their shape and paint, movement, propellers, rotating parts, lost parts and explosions. Up to 8 players.
 
-Not shared: decals, landing gear retraction, engine sound and smoke, collisions, money, contracts and building.
+Not shown: decals, landing gear retraction, engine sound and smoke. Planes pass through each other.
 
 ## Install by hand
 
@@ -31,7 +41,9 @@ To remove it, delete `BepInEx`, `winhttp.dll`, `doorstop_config.ini` and `.doors
 
 ## Build
 
-Needs the .NET 8 SDK, the game, and BepInEx installed in the game folder.
+`ci/build.sh` builds and packages without the game, using empty stand-ins for its code (`ci/stubs`). It needs the .NET 8 SDK, curl, unzip, zip and python3. GitHub runs it on every push, and a `v*` tag makes a release.
+
+To build against the game itself, you need the .NET 8 SDK, the game, and BepInEx installed in the game folder.
 
 ```
 cd src

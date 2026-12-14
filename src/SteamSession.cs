@@ -23,6 +23,7 @@ namespace AviassemblyMultiplayer
 
         public event Action<ulong, string> PeerLeft;
         public event Action<string> PeerJoined;
+        public event Action Leaving;
 
         public bool Ready => SteamClient.IsValid;
         public bool Connected => lobby.HasValue;
@@ -112,6 +113,7 @@ namespace AviassemblyMultiplayer
 
         public void Leave()
         {
+            if (lobby.HasValue) Leaving?.Invoke();
             if (lobby.HasValue && Ready) lobby.Value.Leave();
             lobby = null;
             foreach (var id in Peers.Keys.ToList()) Drop(id);
