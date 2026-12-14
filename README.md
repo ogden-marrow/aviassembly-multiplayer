@@ -51,3 +51,7 @@ dotnet build -c Release -p:Managed="<game>/Aviassembly_Data/Managed"
 ```
 
 `package.sh <path to the built dll> <unzipped BepInEx folder>` makes the two zips in `dist`.
+
+## License
+
+[MIT](LICENSE). BepInEx, included in the full zip, has its own license (LGPL-2.1).
