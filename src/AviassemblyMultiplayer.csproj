@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>AviassemblyMultiplayer</AssemblyName>
+    <RootNamespace>AviassemblyMultiplayer</RootNamespace>
+    <Version>0.1.0</Version>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+    <!-- Override on the command line: -p:Managed=... -p:BepInExCore=... -->
+    <Managed Condition="'$(Managed)'==''">$(HOME)/SteamLibrary/steamapps/common/Aviassembly/Aviassembly_Data/Managed</Managed>
+    <BepInExCore Condition="'$(BepInExCore)'==''">$(Managed)/../../BepInEx/core</BepInExCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(BepInExCore)/BepInEx.dll" Private="false" />
+    <Reference Include="$(Managed)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(Managed)/Facepunch.Steamworks.Win64.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(Managed)/Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.ParticleSystemModule.dll" Private="false" />
+    <Reference Include="$(Managed)/Unity.InputSystem.dll" Private="false" />
+  </ItemGroup>
+</Project>

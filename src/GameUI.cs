@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace AviassemblyMultiplayer
+{
+    /// <summary>The mod's interface, drawn with the game's own font, shapes and buttons.</summary>
+    public class GameUI
+    {
+        static readonly Color Ink = new Color(0.196f, 0.196f, 0.196f);
+        static readonly Color Faint = new Color(0.45f, 0.45f, 0.45f);
+        static readonly Color Grey = new Color(0.868f, 0.868f, 0.868f);
+        static readonly Color Card = new Color(0.95f, 0.95f, 0.95f);
+        static readonly Color Orange = new Color(0.96f, 0.62f, 0.25f);
+        static readonly Color Green = new Color(0.30f, 0.69f, 0.31f);
+        static readonly Color Amber = new Color(0.95f, 0.65f, 0.15f);
+        static readonly Color Red = new Color(0.80f, 0.22f, 0.20f);
+        static readonly Color Idle = new Color(0.60f, 0.60f, 0.60f);
+
+        const int MaxRows = 8;
+
+        readonly Multiplayer mod;
+        TMP_FontAsset font;
+        Sprite rounded, circle;
+
+        GameObject canvas, panel, dim, pill, invite, toast;
+        Image pillDot, panelDot;
+        TextMeshProUGUI pillText, statusText, inviteText, toastText, testText, help;
+        GameObject host, join, inviteButton, copy, leave, playersCard;
+        TextMeshProUGUI copyText;
+        readonly List<(GameObject row, TextMeshProUGUI name, TextMeshProUGUI state)> rows = new List<(GameObject, TextMeshProUGUI, TextMeshProUGUI)>();
+        readonly List<TextMeshProUGUI> tags = new List<TextMeshProUGUI>();
+        GameObject menuButton, pauseButton;
+        PhotoModeManager photo;
+        float toastUntil, copiedUntil, nextSearch;
+
+        public GameUI(Multiplayer mod) { this.mod = mod; }
+
+        public void Toggle() { if (panel != null) panel.SetActive(!panel.activeSelf); }
+        public void Open() { if (panel != null) panel.SetActive(true); }
+
+        public void Toast(string text)
+        {
+            if (toast == null) return;
+            toastText.text = text;
+            toastUntil = Time.unscaledTime + 4f;
+        }
+
+        public void Refresh()
+        {
+            if (canvas == null && !Build()) return;
+            if (Time.unscaledTime >= nextSearch)
+            {
+                nextSearch = Time.unscaledTime + 0.5f;
+                AddMainMenuButton();
+                AddPauseMenuButton();
+                photo = UnityEngine.Object.FindFirstObjectByType<PhotoModeManager>();
+            }
+
+            var steam = mod.Steam;
+            int players = steam.Peers.Count + 1;
+            Color color; string text;
+            if (mod.Faulted) { color = Red; text = "Multiplayer error"; }
+            else if (!steam.Ready) { color = Red; text = "Multiplayer: no Steam"; }
+            else if (steam.Busy) { color = Amber; text = "Connecting..."; }
+            else if (steam.Connected) { color = Green; text = players == 1 ? "Online, waiting for friends" : $"Online, {players} players"; }
+            else { color = Idle; text = "Multiplayer ready"; }
+            pillDot.color = panelDot.color = color;
+            pillText.text = $"{text}  <color=#8a8a8a>{mod.MenuKey}</color>";
+            pill.SetActive(photo == null || photo.regularCanvas == null || photo.regularCanvas.isActiveAndEnabled);
+
+            toast.SetActive(Time.unscaledTime < toastUntil);
+            invite.SetActive(steam.PendingInvite.HasValue);
+            if (invite.activeSelf) inviteText.text = steam.PendingInviteFrom + " invited you to fly";
+
+            if (!panel.activeSelf) { dim.SetActive(false); return; }
+            var game = Singleton<GameManager>.Instance;
+            dim.SetActive(game != null && game.inMenu);
+            statusText.text = mod.Faulted ? "Something went wrong. Details are in BepInEx/LogOutput.log."
+                : steam.Ready ? (steam.Connected ? text : steam.Status == "Not connected" ? "The mod is working. You are not in a lobby yet." : steam.Status)
+                : "Steam is not connected. Start the game through Steam.";
+            host.SetActive(!steam.Connected);
+            join.SetActive(!steam.Connected);
+            inviteButton.SetActive(steam.Connected);
+            copy.SetActive(steam.Connected);
+            leave.SetActive(steam.Connected);
+            copyText.text = Time.unscaledTime < copiedUntil ? "Copied" : "Copy lobby code";
+            testText.text = mod.Echo ? "Solo test: on" : "Solo test: off";
+            help.text = mod.Echo ? "Take off and a copy of your plane flies beside you."
+                : steam.Connected ? "Everyone loads the same map, then takes off."
+                : "To join, accept a Steam invite or copy a lobby code.";
+
+            var list = mod.Players().ToList();
+            if (steam.Connected) list.Insert(0, ("You", LocalPlane.Flying ? "flying" : "not flying"));
+            playersCard.SetActive(list.Count > 0);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                rows[i].row.SetActive(i < list.Count);
+                if (i >= list.Count) continue;
+                rows[i].name.text = Plain(list[i].name);
+                rows[i].state.text = list[i].state;
+            }
+        }
+
+        // Player names are other people's text: keep TextMeshPro from reading tags in them.
+        static string Plain(string name) => "<noparse>" + (name ?? "?").Replace("</noparse>", "") + "</noparse>";
+
+        public void DrawTags()
+        {
+            if (canvas == null) return;
+            int used = 0;
+            var cam = FlightCamera();
+            if (cam != null && pill.activeSelf)
+                foreach (var (name, position) in mod.VisiblePlanes())
+                {
+                    if (used == tags.Count) tags.Add(NewTag());
+                    var label = tags[used++];
+                    label.gameObject.SetActive(true);
+                    label.text = $"{Plain(name)}\n<size=75%>{Multiplayer.Distance(Vector3.Distance(cam.transform.position, position))}</size>";
+                    var p = cam.WorldToScreenPoint(position + Vector3.up * 3f);
+                    if (p.z < 0f) { p.x = Screen.width - p.x; p.y = 0f; }
+                    // Off-screen planes stay pinned to the edge, pointing the way.
+                    float m = Screen.height * 0.06f;
+                    label.transform.position = new Vector3(Mathf.Clamp(p.x, m * 1.5f, Screen.width - m * 1.5f), Mathf.Clamp(p.y, m, Screen.height - m), 0f);
+                }
+            for (int i = used; i < tags.Count; i++) tags[i].gameObject.SetActive(false);
+        }
+
+        // Camera.main is a leftover camera at the world origin, so take the one following the plane.
+        static Camera FlightCamera()
+        {
+            if (!LocalPlane.Flying) return null;
+            var plane = Singleton<PlaneContainer>.Instance.transform.position;
+            Camera best = null;
+            float nearest = float.MaxValue;
+            foreach (var c in Camera.allCameras)
+            {
+                if (c.targetTexture != null || !c.CompareTag("MainCamera")) continue;
+                float d = (c.transform.position - plane).sqrMagnitude;
+                if (d < nearest) { nearest = d; best = c; }
+            }
+            return best;
+        }
+
+        bool Build()
+        {
+            var sprites = Resources.FindObjectsOfTypeAll<Sprite>();
+            rounded = sprites.FirstOrDefault(s => s.name == "RoundedCorners");
+            circle = sprites.FirstOrDefault(s => s.name == "CircleSprite");
+            font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(f => f.name == "Alatsi-Regular SDF");
+            if (rounded == null || font == null) return false;
+
+            canvas = new GameObject("Multiplayer Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            UnityEngine.Object.DontDestroyOnLoad(canvas);
+            var c = canvas.GetComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = 21000; // above the pause menu, below the screen fader
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(2560, 1440);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            BuildPill();
+            BuildPanel();
+            BuildPopups();
+            panel.SetActive(false);
+            return true;
+        }
+
+        void BuildPill()
+        {
+            pill = Box(canvas.transform, "Status", Color.white, 5f);
+            Place(pill, new Vector2(0.5f, 1f), new Vector2(0, -14), new Vector2(0, 48));
+            pill.AddComponent<Button>().onClick.AddListener(Toggle);
+            pill.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
+            Row(pill, 12, new RectOffset(20, 20, 0, 0));
+            pill.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            pillDot = Dot(pill.transform);
+            pillText = Text(pill.transform, "", 24, Ink, TextAlignmentOptions.Left);
+        }
+
+        void BuildPanel()
+        {
+            dim = new GameObject("Dim", typeof(Image));
+            dim.transform.SetParent(canvas.transform, false);
+            dim.GetComponent<Image>().color = new Color(0, 0, 0, 0.45f);
+            var d = (RectTransform)dim.transform;
+            d.anchorMin = Vector2.zero; d.anchorMax = Vector2.one; d.sizeDelta = Vector2.zero;
+
+            panel = Box(canvas.transform, "Multiplayer Panel", Color.white, 4f);
+            Place(panel, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560, 0));
+            var shadow = panel.AddComponent<Shadow>();
+            shadow.effectDistance = new Vector2(3, -5);
+            shadow.effectColor = new Color(0, 0, 0, 0.35f);
+            var column = panel.AddComponent<VerticalLayoutGroup>();
+            column.padding = new RectOffset(24, 24, 20, 24);
+            column.spacing = 12;
+            column.childForceExpandHeight = false;
+            column.childControlHeight = column.childControlWidth = true;
+            panel.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Text(panel.transform, "Multiplayer", 44, Ink, TextAlignmentOptions.Center);
+
+            var status = CardBox(panel.transform, "Status");
+            Row(status, 14, new RectOffset(18, 18, 14, 14));
+            panelDot = Dot(status.transform);
+            statusText = Text(status.transform, "", 25, Ink, TextAlignmentOptions.Left);
+            statusText.textWrappingMode = TextWrappingModes.Normal;
+            statusText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+
+            playersCard = CardBox(panel.transform, "Players");
+            var players = playersCard.AddComponent<VerticalLayoutGroup>();
+            players.padding = new RectOffset(18, 18, 10, 10);
+            players.spacing = 4;
+            for (int i = 0; i < MaxRows + 1; i++)
+            {
+                var row = new GameObject("Player", typeof(RectTransform));
+                row.transform.SetParent(playersCard.transform, false);
+                Row(row, 10, new RectOffset());
+                var name = Text(row.transform, "", 26, Ink, TextAlignmentOptions.Left);
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                name.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                rows.Add((row, name, Text(row.transform, "", 24, Faint, TextAlignmentOptions.Right)));
+            }
+
+            host = Button(panel.transform, "Host a game", Orange, mod.Steam.Host, out _);
+            join = Button(panel.transform, "Join with copied code", Grey, () => mod.Steam.Join(GUIUtility.systemCopyBuffer), out _);
+            inviteButton = Button(panel.transform, "Invite friends", Orange, mod.Steam.Invite, out _);
+            copy = Button(panel.transform, "Copy lobby code", Grey, () =>
+            {
+                GUIUtility.systemCopyBuffer = mod.Steam.Code;
+                copiedUntil = Time.unscaledTime + 2f;
+            }, out copyText);
+            leave = Button(panel.transform, "Leave lobby", Grey, mod.Steam.Leave, out _);
+            Button(panel.transform, "", Grey, () => mod.Echo = !mod.Echo, out testText);
+
+            help = Text(panel.transform, "", 21, Faint, TextAlignmentOptions.Center);
+            help.textWrappingMode = TextWrappingModes.Normal;
+            Button(panel.transform, "Close", Grey, () => panel.SetActive(false), out _);
+        }
+
+        void BuildPopups()
+        {
+            toast = Box(canvas.transform, "Toast", Color.white, 5f);
+            Place(toast, new Vector2(0.5f, 1f), new Vector2(0, -74), new Vector2(0, 48));
+            Row(toast, 0, new RectOffset(24, 24, 0, 0));
+            toast.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            toastText = Text(toast.transform, "", 24, Ink, TextAlignmentOptions.Center);
+            toastText.richText = false;
+
+            invite = Box(canvas.transform, "Invite", Color.white, 5f);
+            Place(invite, new Vector2(0.5f, 1f), new Vector2(0, -134), new Vector2(480, 0));
+            var column = invite.AddComponent<VerticalLayoutGroup>();
+            column.padding = new RectOffset(20, 20, 16, 20);
+            column.spacing = 12;
+            invite.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            inviteText = Text(invite.transform, "", 26, Ink, TextAlignmentOptions.Center);
+            inviteText.richText = false;
+            Button(invite.transform, "Join", Orange, () => mod.Steam.Join(mod.Steam.PendingInvite.Value.Id), out _);
+            Button(invite.transform, "Ignore", Grey, () => mod.Steam.PendingInvite = null, out _);
+        }
+
+        TextMeshProUGUI NewTag()
+        {
+            var t = Text(canvas.transform, "", 28, Color.white, TextAlignmentOptions.Center);
+            t.transform.SetAsFirstSibling();
+            t.raycastTarget = false;
+            t.rectTransform.sizeDelta = new Vector2(400, 80);
+            var shadow = t.gameObject.AddComponent<Shadow>();
+            shadow.effectDistance = new Vector2(0, -2);
+            t.fontSharedMaterial = OutlinedText();
+            return t;
+        }
+
+        Material outlined;
+        Material OutlinedText()
+        {
+            if (outlined != null) return outlined;
+            outlined = new Material(font.material);
+            outlined.EnableKeyword("OUTLINE_ON");
+            outlined.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.2f);
+            outlined.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.1f, 0.1f, 0.1f, 1f));
+            return outlined;
+        }
+
+        // The title screen: a copy of the game's own Options button, placed under Play.
+        void AddMainMenuButton()
+        {
+            if (menuButton != null) return;
+            var menu = UnityEngine.Object.FindFirstObjectByType<MainMenu>();
+            var options = menu != null && menu.mainMenu != null ? menu.mainMenu.transform.Find("Options") : null;
+            if (options == null) return;
+            menuButton = Copy(options.gameObject, "Multiplayer");
+            menuButton.transform.SetSiblingIndex(options.GetSiblingIndex());
+            var rect = (RectTransform)menu.mainMenu.transform;
+            rect.sizeDelta += new Vector2(0, 90);
+        }
+
+        // The pause menu has fixed positions, so make room between Options and Quit.
+        void AddPauseMenuButton()
+        {
+            if (pauseButton != null) return;
+            var menu = Singleton<MenuDialog>.Instance;
+            var dialog = menu != null && menu.menuDialog != null ? (RectTransform)menu.menuDialog.transform : null;
+            var options = dialog != null ? dialog.Find("Settings") as RectTransform : null;
+            var quit = dialog != null ? dialog.Find("Quit") as RectTransform : null;
+            if (options == null || quit == null) return;
+            const float step = 63.7f;
+            pauseButton = Copy(options.gameObject, "Multiplayer");
+            pauseButton.transform.SetSiblingIndex(quit.GetSiblingIndex());
+            ((RectTransform)pauseButton.transform).anchoredPosition = options.anchoredPosition - new Vector2(0, step);
+            dialog.sizeDelta += new Vector2(0, step);
+            quit.anchoredPosition -= new Vector2(0, step / 2f);
+        }
+
+        GameObject Copy(GameObject original, string label)
+        {
+            var copy = UnityEngine.Object.Instantiate(original, original.transform.parent);
+            copy.name = "Multiplayer";
+            foreach (var l in copy.GetComponentsInChildren<TextLocaliserUI>(true)) UnityEngine.Object.DestroyImmediate(l);
+            foreach (var t in copy.GetComponentsInChildren<TMP_Text>(true)) t.text = label;
+            var button = copy.GetComponent<Button>();
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(Open);
+            return copy;
+        }
+
+        GameObject Box(Transform parent, string name, Color color, float corner)
+        {
+            var o = new GameObject(name, typeof(Image));
+            o.transform.SetParent(parent, false);
+            var image = o.GetComponent<Image>();
+            image.sprite = rounded;
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = corner;
+            image.color = color;
+            return o;
+        }
+
+        // The shape sits on a child outside the layout, or its sprite size would stretch the card.
+        GameObject CardBox(Transform parent, string name)
+        {
+            var o = new GameObject(name, typeof(RectTransform));
+            o.transform.SetParent(parent, false);
+            var shape = Box(o.transform, "Shape", Card, 6f);
+            shape.AddComponent<LayoutElement>().ignoreLayout = true;
+            var r = (RectTransform)shape.transform;
+            r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.sizeDelta = Vector2.zero;
+            return o;
+        }
+
+        static void Place(GameObject o, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var r = (RectTransform)o.transform;
+            r.anchorMin = r.anchorMax = r.pivot = anchor;
+            r.anchoredPosition = position;
+            r.sizeDelta = size;
+        }
+
+        static void Row(GameObject o, float spacing, RectOffset padding)
+        {
+            var row = o.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = spacing;
+            row.padding = padding;
+            row.childAlignment = TextAnchor.MiddleLeft;
+            row.childForceExpandWidth = row.childForceExpandHeight = false;
+            row.childControlWidth = row.childControlHeight = true;
+        }
+
+        Image Dot(Transform parent)
+        {
+            var o = new GameObject("Dot", typeof(Image), typeof(LayoutElement));
+            o.transform.SetParent(parent, false);
+            var size = o.GetComponent<LayoutElement>();
+            size.minWidth = size.minHeight = size.preferredWidth = size.preferredHeight = 16;
+            var image = o.GetComponent<Image>();
+            image.sprite = circle;
+            return image;
+        }
+
+        TextMeshProUGUI Text(Transform parent, string text, float size, Color color, TextAlignmentOptions align)
+        {
+            var o = new GameObject("Text", typeof(RectTransform));
+            o.transform.SetParent(parent, false);
+            var t = o.AddComponent<TextMeshProUGUI>();
+            t.font = font;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = align;
+            t.text = text;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        GameObject Button(Transform parent, string label, Color color, Action click, out TextMeshProUGUI text)
+        {
+            var o = Box(parent, label, color, 6f);
+            o.AddComponent<LayoutElement>().preferredHeight = 58;
+            var button = o.AddComponent<Button>();
+            var colors = button.colors;
+            colors.highlightedColor = new Color(0.92f, 0.92f, 0.92f);
+            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+            colors.selectedColor = Color.white;
+            button.colors = colors;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => click());
+            text = Text(o.transform, label, 28, color == Orange ? Color.white : Ink, TextAlignmentOptions.Center);
+            var r = text.rectTransform;
+            r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.sizeDelta = Vector2.zero;
+            return o;
+        }
+    }
+}
