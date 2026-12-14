@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.2.0")]
+    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.2.1")]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource Log;

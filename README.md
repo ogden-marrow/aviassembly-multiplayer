@@ -1,8 +1,8 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.2.0).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.2.1).
 
-![Two planes on a runway](docs/flying.jpg)
+![Two planes on a runway](https://raw.githubusercontent.com/ogden-marrow/aviassembly-multiplayer/main/docs/flying.jpg)
 
 An unofficial fan mod, not affiliated with the developer of Aviassembly.
 
@@ -54,4 +54,4 @@ dotnet build -c Release -p:Managed="<game>/Aviassembly_Data/Managed"
 
 ## License
 
-[MIT](LICENSE). BepInEx, included in the full zip, has its own license (LGPL-2.1).
+[MIT](https://github.com/ogden-marrow/aviassembly-multiplayer/blob/main/LICENSE). BepInEx, included in the full zip, has its own license (LGPL-2.1).
