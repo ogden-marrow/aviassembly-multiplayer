@@ -29,6 +29,9 @@ public class PersistentStorage : Singleton<PersistentStorage>
 
 public class MainMenu : MonoBehaviour { public GameObject mainMenu; }
 public class MenuDialog : Singleton<MenuDialog> { public GameObject menuDialog; }
+public class QuestAdditionUI : Singleton<QuestAdditionUI> { public bool IsOpen() => false; }
+public class FlightWarning : MonoBehaviour { }
+public class FlightWarningManager : Singleton<FlightWarningManager> { public FlightWarning flightWarning; }
 public class PhotoModeManager : MonoBehaviour { public Canvas regularCanvas; }
 public class TextLocaliserUI : MonoBehaviour { }
 public struct LocalisedString { public LocalisedString(string key) { } public string value => null; }

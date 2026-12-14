@@ -36,6 +36,7 @@ namespace AviassemblyMultiplayer
         GameObject menuButton, pauseButton;
         PhotoModeManager photo;
         float toastUntil, copiedUntil, nextSearch;
+        bool docked;
 
         public GameUI(Multiplayer mod) { this.mod = mod; }
 
@@ -72,8 +73,15 @@ namespace AviassemblyMultiplayer
             pillText.text = $"{text}  <color=#8a8a8a>{mod.MenuKey}</color>";
             pill.SetActive(photo == null || photo.regularCanvas == null || photo.regularCanvas.isActiveAndEnabled);
 
-            toast.SetActive(Time.unscaledTime < toastUntil);
-            invite.SetActive(steam.PendingInvite.HasValue);
+            // The game's radio, mission popups and warnings come first.
+            bool busy = GameIsTalking();
+            if (busy) pill.SetActive(false);
+            // A message that had to wait stays up once the way is clear.
+            if (busy && toastUntil > Time.unscaledTime) toastUntil = Time.unscaledTime + 4f;
+            Dock(GameManager.gameMode == GameMode.Building && Singleton<GameManager>.Instance != null && !Singleton<GameManager>.Instance.inMenu);
+
+            toast.SetActive(!busy && Time.unscaledTime < toastUntil);
+            invite.SetActive(!busy && steam.PendingInvite.HasValue);
             if (invite.activeSelf) inviteText.text = steam.PendingInviteFrom + " invited you to fly";
 
             if (!panel.activeSelf) { dim.SetActive(false); return; }
@@ -120,6 +128,32 @@ namespace AviassemblyMultiplayer
             if (shared.CanJoin) return "You get your own copy. Your saves are not touched.";
             if (shared.Offer != 0) return $"{Plain(shared.Partner)} is sharing their save. Go to the title screen to join it.";
             return shared.CanShare ? "Share your save to play one campaign together." : "Load a game and take off to see each other.";
+        }
+
+        static bool GameIsTalking()
+        {
+            if (!LocalPlane.Flying) return false;
+            var radio = Singleton<QuestAdditionUI>.Instance;
+            if (radio != null && radio.IsOpen()) return true;
+            var warnings = Singleton<FlightWarningManager>.Instance;
+            return warnings != null && warnings.flightWarning != null && warnings.flightWarning.gameObject.activeInHierarchy;
+        }
+
+        // The hangar has its own bar across the top, so sit at the bottom there.
+        void Dock(bool bottom)
+        {
+            if (bottom == docked) return;
+            docked = bottom;
+            DockAt(pill, bottom, 14);
+            DockAt(toast, bottom, 74);
+            DockAt(invite, bottom, 134);
+        }
+
+        static void DockAt(GameObject o, bool bottom, float margin)
+        {
+            var r = (RectTransform)o.transform;
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, bottom ? 0f : 1f);
+            r.anchoredPosition = new Vector2(0, bottom ? margin : -margin);
         }
 
         // Player names are other people's text: keep TextMeshPro from reading tags in them.
