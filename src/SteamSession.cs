@@ -20,6 +20,10 @@ namespace AviassemblyMultiplayer
         public string Status = "Not connected";
         public Lobby? PendingInvite;
         public string PendingInviteFrom;
+        ulong pendingSender;
+        // Both last until the game is closed.
+        readonly HashSet<ulong> muted = new HashSet<ulong>();
+        readonly Dictionary<ulong, DateTime> quietUntil = new Dictionary<ulong, DateTime>();
 
         public event Action<ulong, string> PeerLeft;
         public event Action<string> PeerJoined;
@@ -53,8 +57,31 @@ namespace AviassemblyMultiplayer
 
         void OnInvite(Friend from, Lobby l)
         {
+            ulong sender = from.Id;
+            var now = DateTime.UtcNow;
+            string skipped = muted.Contains(sender) ? "muted"
+                : quietUntil.TryGetValue(sender, out var until) && now < until ? "repeat"
+                : lobby.HasValue && (ulong)lobby.Value.Id == (ulong)l.Id ? "already in that lobby"
+                : null;
+            Plugin.Log.LogInfo($"Invite from {from.Name} ({sender}) to lobby {(ulong)l.Id}" + (skipped == null ? "" : $", not shown: {skipped}"));
+            if (skipped != null) return;
+            quietUntil[sender] = now.AddMinutes(1);
+            pendingSender = sender;
             PendingInvite = l;
             PendingInviteFrom = from.Name;
+        }
+
+        public void IgnoreInvite()
+        {
+            quietUntil[pendingSender] = DateTime.UtcNow.AddMinutes(5);
+            PendingInvite = null;
+        }
+
+        public void MuteInviter()
+        {
+            muted.Add(pendingSender);
+            Plugin.Log.LogInfo($"Muted invites from {PendingInviteFrom} ({pendingSender})");
+            PendingInvite = null;
         }
 
         bool IsMember(SteamId id) => lobby.HasValue && lobby.Value.Members.Any(m => m.Id == id);

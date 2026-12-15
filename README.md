@@ -1,6 +1,6 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.2.2).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.2.3).
 
 ![Two planes on a runway](https://raw.githubusercontent.com/ogden-marrow/aviassembly-multiplayer/main/docs/flying.jpg)
 

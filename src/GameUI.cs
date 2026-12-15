@@ -317,7 +317,8 @@ namespace AviassemblyMultiplayer
             inviteText = Text(invite.transform, "", 26, Ink, TextAlignmentOptions.Center);
             inviteText.richText = false;
             Button(invite.transform, "Join", Orange, () => mod.Steam.Join(mod.Steam.PendingInvite.Value.Id), out _);
-            Button(invite.transform, "Ignore", Grey, () => mod.Steam.PendingInvite = null, out _);
+            Button(invite.transform, "Ignore", Grey, mod.Steam.IgnoreInvite, out _);
+            Button(invite.transform, "Mute this player", Grey, mod.Steam.MuteInviter, out _);
         }
 
         TextMeshProUGUI NewTag()
