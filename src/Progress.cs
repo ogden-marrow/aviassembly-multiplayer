@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
+    // Money stays separate: it is not part of a change, so everyone keeps their own.
     /// <summary>What changed in someone's save since the last time they told the others.</summary>
     public class ProgressChange
     {
@@ -17,7 +18,6 @@ namespace AviassemblyMultiplayer
         public struct QuestChange { public string Airport, Id; public bool Completed; public int Amount; public float Reward; }
         public struct AirportChange { public string Airport, Quest; public bool Accepted; }
 
-        public float Money;
         public int Scrap, AdvancedScrap;
         public List<string> Parts = new List<string>();
         public List<Vector2Int> Cells = new List<Vector2Int>();
@@ -27,20 +27,20 @@ namespace AviassemblyMultiplayer
         public List<(string continent, int count)> ScrapTaken = new List<(string, int)>();
         public List<int> FiresOut = new List<int>();
 
-        public bool Empty => Money == 0f && Scrap == 0 && AdvancedScrap == 0 && Parts.Count + Cells.Count + NewQuests.Count
+        public bool Empty => Scrap == 0 && AdvancedScrap == 0 && Parts.Count + Cells.Count + NewQuests.Count
             + Quests.Count + Airports.Count + ScrapTaken.Count + FiresOut.Count == 0;
 
         /// <summary>The part that is safe to apply anywhere, and the part that needs the flight scene.</summary>
         public (ProgressChange now, ProgressChange later) Split()
         {
-            var now = new ProgressChange { Money = Money, Scrap = Scrap, AdvancedScrap = AdvancedScrap, Parts = Parts, Cells = Cells };
+            var now = new ProgressChange { Scrap = Scrap, AdvancedScrap = AdvancedScrap, Parts = Parts, Cells = Cells };
             var later = new ProgressChange { NewQuests = NewQuests, Quests = Quests, Airports = Airports, ScrapTaken = ScrapTaken, FiresOut = FiresOut };
             return (now, later);
         }
 
         public void Write(BinaryWriter w)
         {
-            w.Write(Money); w.Write(Scrap); w.Write(AdvancedScrap);
+            w.Write(Scrap); w.Write(AdvancedScrap);
             WriteList(w, Parts, w.Write);
             WriteList(w, Cells, c => { w.Write(c.x); w.Write(c.y); });
             WriteList(w, NewQuests, q =>
@@ -56,7 +56,7 @@ namespace AviassemblyMultiplayer
 
         public static ProgressChange Read(BinaryReader r) => new ProgressChange
         {
-            Money = Protocol.ReadFloat(r), Scrap = r.ReadInt32(), AdvancedScrap = r.ReadInt32(),
+            Scrap = r.ReadInt32(), AdvancedScrap = r.ReadInt32(),
             Parts = ReadList(r, r.ReadString),
             Cells = ReadList(r, () => new Vector2Int(r.ReadInt32(), r.ReadInt32())),
             NewQuests = ReadList(r, () => new NewQuest
@@ -94,14 +94,12 @@ namespace AviassemblyMultiplayer
     {
         struct QuestState { public bool Completed; public int Amount; public float Reward; }
 
-        float money;
         int scrap, advancedScrap, parts, cells, generated;
         readonly Dictionary<Quest, QuestState> quests = new Dictionary<Quest, QuestState>();
         readonly Dictionary<Airport, (Quest quest, bool accepted)> airports = new Dictionary<Airport, (Quest, bool)>();
         Dictionary<string, int> scrapTaken = new Dictionary<string, int>();
         HashSet<int> firesOut = new HashSet<int>();
 
-        static MoneyManager Bank => Singleton<MoneyManager>.Instance;
         static ResearchManager Research => Singleton<ResearchManager>.Instance;
         static List<Vector2Int> Discovered => Get<List<Vector2Int>>(Singleton<FogOfWar>.Instance, "discoveredPartitions");
         static List<ContainerQuest> Generated => Get<List<ContainerQuest>>(Singleton<QuestGenerator>.Instance, "generatedQuests");
@@ -117,7 +115,6 @@ namespace AviassemblyMultiplayer
         /// <summary>Takes the save as it is now as the point to measure changes from.</summary>
         public void Rebase()
         {
-            money = Bank.money;
             scrap = Research.researchPoints;
             advancedScrap = Research.advancedResearchPoints;
             parts = Research.unlockedParts.Count;
@@ -140,7 +137,6 @@ namespace AviassemblyMultiplayer
         {
             var change = new ProgressChange
             {
-                Money = Bank.money - money,
                 Scrap = Research.researchPoints - scrap,
                 AdvancedScrap = Research.advancedResearchPoints - advancedScrap,
                 Parts = Research.unlockedParts.Skip(parts).Where(p => p != null).Select(p => p.name).ToList(),
@@ -186,14 +182,21 @@ namespace AviassemblyMultiplayer
 
         static void ApplyAll(ProgressChange change, Action<string> announce)
         {
-            Bank.money += change.Money;
             Research.researchPoints += change.Scrap;
             Research.advancedResearchPoints += change.AdvancedScrap;
 
             foreach (var name in change.Parts)
             {
                 var part = Research.FindPart(name);
-                if (part == null || Research.unlockedParts.Contains(part)) continue;
+                if (part == null) continue;
+                if (Research.unlockedParts.Contains(part))
+                {
+                    // Both players unlocked it at the same moment and both paid: give one of the payments back.
+                    var cost = Research.GetResearchCost(part.gameObject);
+                    Research.researchPoints += cost.scrap;
+                    Research.advancedResearchPoints += cost.advancedScrap;
+                    continue;
+                }
                 Research.unlockedParts.Add(part);
                 announce("unlocked " + (string.IsNullOrEmpty(part.partName) ? part.name : new LocalisedString(part.partName).value));
             }

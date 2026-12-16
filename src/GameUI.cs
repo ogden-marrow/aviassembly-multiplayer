@@ -121,9 +121,9 @@ namespace AviassemblyMultiplayer
         {
             switch (shared.State)
             {
-                case SharedSave.Role.Host: return "Your save is shared. Friends who join it earn and spend the same money.";
+                case SharedSave.Role.Host: return "Your save is shared. Friends who join it share your scrap, parts, map and missions. Money stays separate.";
                 case SharedSave.Role.Loading: return $"Getting {Plain(shared.Partner)}'s save...";
-                case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s money, parts, map and missions.";
+                case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s scrap, parts, map and missions. Money is your own.";
             }
             if (shared.CanJoin) return "You get your own copy. Your saves are not touched.";
             if (shared.Offer != 0) return $"{Plain(shared.Partner)} is sharing their save. Go to the title screen to join it.";

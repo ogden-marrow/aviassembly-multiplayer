@@ -72,7 +72,9 @@ public class ResearchManager : Singleton<ResearchManager>
     public int researchPoints, advancedResearchPoints;
     public List<BuildingPart> unlockedParts;
     public BuildingPart FindPart(string name) => null;
+    public ResearchCost GetResearchCost(GameObject part) => default;
 }
+public struct ResearchCost { public int scrap, advancedScrap; }
 public class FogOfWar : Singleton<FogOfWar> { public Texture GetFogOfWarTexture() => null; }
 public class ScrapSpawner : Singleton<ScrapSpawner> { }
 public class FireManager : Singleton<FireManager> { }

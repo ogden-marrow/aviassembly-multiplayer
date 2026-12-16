@@ -45,7 +45,7 @@ namespace AviassemblyMultiplayer
     /// <summary>Wire format. Everything read here comes from another player, so every size is bounded.</summary>
     public static class Protocol
     {
-        public const string Version = "2";
+        public const string Version = "3";
         public const int MaxParts = 4000;
         // Steam drops unreliable packets above 1200 bytes.
         public const int MaxStateBytes = 1150;
