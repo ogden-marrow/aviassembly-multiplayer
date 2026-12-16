@@ -12,7 +12,7 @@ namespace AviassemblyMultiplayer
     {
         public static ManualLogSource Log;
 
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
 
         void Awake()
         {
@@ -36,6 +36,7 @@ namespace AviassemblyMultiplayer
         readonly SteamSession steam = new SteamSession();
         readonly LocalPlane local = new LocalPlane();
         readonly Dictionary<ulong, RemotePlane> remotes = new Dictionary<ulong, RemotePlane>();
+        readonly Dictionary<ulong, WorkshopView> workshops = new Dictionary<ulong, WorkshopView>();
         readonly Dictionary<ulong, float> lastRequest = new Dictionary<ulong, float>();
         readonly Dictionary<ulong, float> lastPlaneSent = new Dictionary<ulong, float>();
         readonly Queue<byte[]> echoQueue = new Queue<byte[]>();
@@ -93,6 +94,9 @@ namespace AviassemblyMultiplayer
             shared.Tick();
             for (int n = echoQueue.Count; n > 0; n--) Handle(EchoPeer, echoQueue.Dequeue());
 
+            var workshop = local.WorkshopTick();
+            if (workshop != null) foreach (var peer in Peers()) Send(peer, workshop, true);
+
             if (Time.unscaledTime < nextSend) return;
             nextSend = Time.unscaledTime + SendInterval;
             var state = local.Tick();
@@ -108,6 +112,11 @@ namespace AviassemblyMultiplayer
             foreach (var r in remotes.Values) r.Update(flying, world);
             ui.DrawTags();
             ui.DrawMapMarkers();
+            (ulong peer, WorkshopView view) shown = default;
+            foreach (var pair in workshops)
+                if (pair.Value.HasPlane && (shown.view == null || pair.Value.Updated > shown.view.Updated)) shown = (pair.Key, pair.Value);
+            shown.view?.Draw();
+            ui.DrawWorkshop(shown.view == null ? null : NameOf(shown.peer), shown.view);
         });
 
         void Guard(Action action)
@@ -144,12 +153,19 @@ namespace AviassemblyMultiplayer
                         Remote(from).Build(id, parts);
                         Plugin.Log.LogInfo($"Built {NameOf(from)}'s plane: {parts.Count} parts");
                         break;
+                    case MessageType.Workshop:
+                        var built = Protocol.ReadPlane(data, out _);
+                        // Part models only exist once a game is loaded; the plane is sent again every few seconds.
+                        if (!InGame && built.Count > 0) return;
+                        if (!workshops.TryGetValue(from, out var view)) workshops[from] = view = new WorkshopView();
+                        view.Show(built);
+                        break;
                     case MessageType.State:
                         var state = Protocol.ReadState(data, data.Length);
                         var remote = Remote(from);
                         remote.AddState(state);
                         // Part prefabs only exist once a game is loaded, so ask when we are flying too.
-                        if (remote.Needs(state.PlaneId) && LocalPlane.Flying && !Recently(lastRequest, from, 2f))
+                        if (remote.Needs(state.PlaneId) && InGame && !Recently(lastRequest, from, 2f))
                             Send(from, Protocol.RequestPlane(), true);
                         break;
                     default:
@@ -158,6 +174,11 @@ namespace AviassemblyMultiplayer
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning($"Bad packet from {NameOf(from)}: {e}"); }
+        }
+
+        static bool InGame
+        {
+            get { var g = Singleton<GameManager>.Instance; return g != null && !g.inMenu && !g.Loading; }
         }
 
         static bool Recently(Dictionary<ulong, float> times, ulong id, float seconds)
@@ -186,6 +207,8 @@ namespace AviassemblyMultiplayer
         {
             if (remotes.TryGetValue(id, out var r)) r.Destroy();
             remotes.Remove(id);
+            if (workshops.TryGetValue(id, out var w)) w.Destroy();
+            workshops.Remove(id);
             lastRequest.Remove(id);
             lastPlaneSent.Remove(id);
         }

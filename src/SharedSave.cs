@@ -211,6 +211,7 @@ namespace AviassemblyMultiplayer
 
             // Back at the title screen, or another save was loaded.
             if (game == null || Singleton<MoneyManager>.Instance != game) { Stop(); return; }
+            progress.Watch();
             if (State == Role.Host && now >= nextOffer)
             {
                 nextOffer = now + OfferInterval;

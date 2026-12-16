@@ -37,6 +37,22 @@ namespace AviassemblyMultiplayer
         public Vector3 MapForward => states.Count == 0 ? Vector3.forward : states[states.Count - 1].Rotation * Vector3.forward;
         public Vector3 Position => root != null ? root.transform.position : Vector3.zero;
 
+        /// <summary>Shows the model standing still, away from the game, for the workshop view.</summary>
+        public Bounds ShowStill(Vector3 where)
+        {
+            var bounds = new Bounds(where, Vector3.one);
+            if (root == null) return bounds;
+            root.transform.SetPositionAndRotation(where, Quaternion.identity);
+            root.SetActive(true);
+            bool first = true;
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            {
+                if (first) { bounds = r.bounds; first = false; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            return bounds;
+        }
+
         public bool Needs(int id) => !hasPlane || planeId != id;
 
         public void Build(int id, List<PartData> data)
@@ -162,7 +178,9 @@ namespace AviassemblyMultiplayer
         public void Update(bool localFlying, int localWorld)
         {
             if (root == null) return;
-            bool show = localFlying && hasPlane && Flying && states.Count > 0 && World == localWorld && states[states.Count - 1].Visible;
+            var newest = states.Count > 0 ? states[states.Count - 1] : null;
+            // Hidden while a newly edited plane is on its way, rather than showing the old one.
+            bool show = localFlying && hasPlane && Flying && newest != null && newest.PlaneId == planeId && World == localWorld && newest.Visible;
             if (root.activeSelf != show) root.SetActive(show);
             if (!show) return;
 

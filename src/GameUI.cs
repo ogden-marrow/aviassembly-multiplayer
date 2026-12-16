@@ -210,6 +210,39 @@ namespace AviassemblyMultiplayer
         // Player names are other people's text: keep TextMeshPro from reading tags in them.
         static string Plain(string name) => "<noparse>" + (name ?? "?").Replace("</noparse>", "") + "</noparse>";
 
+        GameObject workshop;
+        RawImage workshopPicture;
+        TextMeshProUGUI workshopTitle;
+        bool workshopSmall;
+
+        /// <summary>The plane a friend is building right now, turning slowly in a corner. Click it to fold it away.</summary>
+        public void DrawWorkshop(string name, WorkshopView view)
+        {
+            if (canvas == null) return;
+            var game = Singleton<GameManager>.Instance;
+            bool show = view != null && game != null && !game.inMenu && !game.Loading && pill.activeSelf;
+            if (workshop == null)
+            {
+                if (!show) return;
+                workshop = Box(canvas.transform, "Workshop", Color.white, 5f);
+                workshop.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
+                workshop.AddComponent<Button>().onClick.AddListener(() => workshopSmall = !workshopSmall);
+                var picture = new GameObject("Picture", typeof(RawImage));
+                picture.transform.SetParent(workshop.transform, false);
+                workshopPicture = picture.GetComponent<RawImage>();
+                workshopPicture.raycastTarget = false;
+                Place(picture, new Vector2(0.5f, 0f), new Vector2(0, 10), new Vector2(500, 312));
+                workshopTitle = Text(workshop.transform, "", 24, Ink, TextAlignmentOptions.Left);
+                Place(workshopTitle.gameObject, new Vector2(0f, 1f), new Vector2(18, -8), new Vector2(480, 36));
+            }
+            if (workshop.activeSelf != show) workshop.SetActive(show);
+            if (!show) return;
+            workshopPicture.texture = view.Picture;
+            workshopPicture.gameObject.SetActive(!workshopSmall);
+            workshopTitle.text = (workshopSmall ? "+ " : "") + Plain(name) + "'s workshop  <color=#737373>" + view.Parts + " parts</color>";
+            Place(workshop, Vector2.zero, new Vector2(24, 24), new Vector2(520, workshopSmall ? 52 : 374));
+        }
+
         readonly List<GameObject> mapMarkers = new List<GameObject>();
 
         /// <summary>Puts every player flying on your map, like the game's own plane icon.</summary>

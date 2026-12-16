@@ -92,6 +92,14 @@ namespace AviassemblyMultiplayer
         void Capture(PlaneContainer plane)
         {
             parts.Clear();
+            var data = Describe(plane, parts);
+            planeId = Random.Range(int.MinValue, int.MaxValue);
+            PlaneMessage = Protocol.WritePlane(MessageType.Plane, planeId, data);
+            Plugin.Log.LogInfo($"Captured plane: {data.Count} parts, {PlaneMessage.Length} bytes");
+        }
+
+        static List<PartData> Describe(PlaneContainer plane, List<Part> found)
+        {
             var data = new List<PartData>();
             foreach (Transform child in plane.transform)
             {
@@ -106,16 +114,48 @@ namespace AviassemblyMultiplayer
                 var fuselage = child.GetComponent<ProceduralFuselage>();
                 if (fuselage != null) { d.HasFuselage = true; d.Fuselage = fuselage.appliedTransform; }
                 data.Add(d);
-                parts.Add(new Part
+                found?.Add(new Part
                 {
                     Transform = child,
                     Engine = child.GetComponentInChildren<Engine>(true),
                     SentPosition = child.localPosition, SentRotation = child.localRotation
                 });
             }
-            planeId = Random.Range(int.MinValue, int.MaxValue);
-            PlaneMessage = Protocol.WritePlane(planeId, data);
-            Plugin.Log.LogInfo($"Captured plane: {data.Count} parts, {PlaneMessage.Length} bytes");
+            return data;
+        }
+
+        // The plane as it is being built in the hangar, so others can watch.
+        byte[] lastWorkshop;
+        float nextWorkshop, resendWorkshop;
+
+        static bool Building
+        {
+            get
+            {
+                if (GameManager.gameMode != GameMode.Building) return false;
+                var game = Singleton<GameManager>.Instance;
+                return game != null && !game.inMenu && !game.Loading && Singleton<PlaneContainer>.Instance != null;
+            }
+        }
+
+        /// <summary>A workshop message when the plane in the hangar changed, an empty one on leaving the hangar, else null.</summary>
+        public byte[] WorkshopTick()
+        {
+            float now = Time.unscaledTime;
+            if (now < nextWorkshop) return null;
+            nextWorkshop = now + 0.25f;
+            if (!Building)
+            {
+                if (lastWorkshop == null) return null;
+                lastWorkshop = null;
+                return Protocol.WritePlane(MessageType.Workshop, 0, new List<PartData>());
+            }
+            var message = Protocol.WritePlane(MessageType.Workshop, 0, Describe(Singleton<PlaneContainer>.Instance, null));
+            // Repeated now and then, for players who arrive later.
+            if (lastWorkshop != null && now < resendWorkshop && System.Linq.Enumerable.SequenceEqual(message, lastWorkshop)) return null;
+            lastWorkshop = message;
+            resendWorkshop = now + 5f;
+            return message;
         }
     }
 }

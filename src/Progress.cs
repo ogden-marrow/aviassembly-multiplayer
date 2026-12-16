@@ -95,8 +95,13 @@ namespace AviassemblyMultiplayer
     {
         struct QuestState { public bool Completed; public int Amount; public float Reward; }
 
-        float money;
-        int scrap, advancedScrap, parts, cells, generated;
+        float lastMoney, earned;
+        int scrap, advancedScrap, parts, generated;
+        HashSet<Vector2Int> knownCells = new HashSet<Vector2Int>();
+        // Map cells from others that arrived while the map was not loaded.
+        readonly HashSet<Vector2Int> pendingCells = new HashSet<Vector2Int>();
+        List<Vector2Int> flushedInto;
+        int flushedCount;
         readonly Dictionary<Quest, QuestState> quests = new Dictionary<Quest, QuestState>();
         readonly Dictionary<Airport, (Quest quest, bool accepted)> airports = new Dictionary<Airport, (Quest, bool)>();
         Dictionary<string, int> scrapTaken = new Dictionary<string, int>();
@@ -117,12 +122,14 @@ namespace AviassemblyMultiplayer
         /// <summary>Takes the save as it is now as the point to measure changes from.</summary>
         public void Rebase()
         {
-            money = Singleton<MoneyManager>.Instance.money;
+            lastMoney = Singleton<MoneyManager>.Instance.money;
+            earned = 0f;
             scrap = Research.researchPoints;
             advancedScrap = Research.advancedResearchPoints;
             parts = Research.unlockedParts.Count;
             // A manager that is not loaded right now (the hangar has no flight scene) keeps its old baseline.
-            cells = Discovered?.Count ?? cells;
+            var seen = Discovered;
+            if (seen != null) knownCells = new HashSet<Vector2Int>(seen);
             generated = Generated?.Count ?? generated;
             quests.Clear();
             airports.Clear();
@@ -135,16 +142,31 @@ namespace AviassemblyMultiplayer
             firesOut = OutFires() ?? firesOut;
         }
 
+        /// <summary>
+        /// Call every frame. Only money gained in flight counts as earned: in the hangar, money goes up when parts
+        /// are sold back or an edit is undone, and that is the player's own budget, not income to share.
+        /// </summary>
+        public void Watch()
+        {
+            var game = Singleton<GameManager>.Instance;
+            float now = Singleton<MoneyManager>.Instance.money;
+            if (now > lastMoney && GameManager.gameMode == GameMode.Flying && game != null && !game.Loading && !game.inMenu)
+                earned += now - lastMoney;
+            lastMoney = now;
+        }
+
         /// <summary>Everything the player changed since the last call.</summary>
         public ProgressChange Collect()
         {
+            Watch();
+            FlushCells();
             var change = new ProgressChange
             {
-                Earned = Mathf.Max(0f, Singleton<MoneyManager>.Instance.money - money),
+                Earned = earned,
                 Scrap = Research.researchPoints - scrap,
                 AdvancedScrap = Research.advancedResearchPoints - advancedScrap,
                 Parts = Research.unlockedParts.Skip(parts).Where(p => p != null).Select(p => p.name).ToList(),
-                Cells = Discovered?.Skip(cells).ToList() ?? new List<Vector2Int>(),
+                Cells = Discovered?.Where(c => !knownCells.Contains(c)).ToList() ?? new List<Vector2Int>(),
                 FiresOut = OutFires()?.Except(firesOut).ToList() ?? new List<int>()
             };
             foreach (var q in Generated?.Skip(generated) ?? Enumerable.Empty<ContainerQuest>())
@@ -180,7 +202,8 @@ namespace AviassemblyMultiplayer
         /// <summary>Applies another player's changes. Call Collect first, or the player's own unsent ones are lost.</summary>
         public void Apply(ProgressChange change, Action<string> announce)
         {
-            try { ApplyAll(change, announce); }
+            Watch();
+            try { ApplyAll(change, announce); pendingCells.UnionWith(change.Cells); FlushCells(); }
             finally { Rebase(); } // or a half-applied change would go back out as our own
         }
 
@@ -204,16 +227,6 @@ namespace AviassemblyMultiplayer
                 }
                 Research.unlockedParts.Add(part);
                 announce("unlocked " + (string.IsNullOrEmpty(part.partName) ? part.name : new LocalisedString(part.partName).value));
-            }
-
-            var seen = Discovered;
-            var known = new HashSet<Vector2Int>(seen ?? new List<Vector2Int>());
-            var fresh = seen == null ? new List<Vector2Int>() : change.Cells.Where(known.Add).ToList();
-            if (fresh.Count > 0)
-            {
-                seen.AddRange(fresh);
-                // The map only exists while flying, and reads the fog again whenever it loads.
-                if (Singleton<Map>.Instance != null) Singleton<FogOfWar>.Instance.GetFogOfWarTexture();
             }
 
             foreach (var q in change.NewQuests) AddQuest(q);
@@ -242,6 +255,23 @@ namespace AviassemblyMultiplayer
                 typeof(Fire).GetField("reward", Private).SetValue(fires[i], true); // already paid to whoever put it out
                 fires[i].Extinguish(fires[i].health);
             }
+        }
+
+        /// <summary>Reveals the map cells others found, once the map is loaded.</summary>
+        void FlushCells()
+        {
+            var seen = Discovered;
+            // Kept, not cleared: the map is rebuilt for each flight and must get them again if it lost them.
+            if (seen == null || pendingCells.Count == 0 || (seen == flushedInto && pendingCells.Count == flushedCount)) return;
+            flushedInto = seen; flushedCount = pendingCells.Count;
+            var known = new HashSet<Vector2Int>(seen);
+            var fresh = pendingCells.Where(known.Add).ToList();
+            if (fresh.Count == 0) return;
+            seen.AddRange(fresh);
+            knownCells.UnionWith(fresh);
+            // Redraws the fog texture the map shows; it needs the map to work out where cells go.
+            if (Singleton<Map>.Instance != null) Singleton<FogOfWar>.Instance.GetFogOfWarTexture();
+            Plugin.Log.LogInfo($"Revealed {fresh.Count} map cells found by others");
         }
 
         static QuestState StateOf(Quest q) => new QuestState { Completed = q.completed, Amount = (q as DeliveryQuest)?.amount ?? 0, Reward = q.reward };

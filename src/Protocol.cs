@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3, OfferSave = 4, RequestSave = 5, Save = 6, Change = 7, StopSharing = 8, Lobby = 9 }
+    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3, OfferSave = 4, RequestSave = 5, Save = 6, Change = 7, StopSharing = 8, Lobby = 9, Workshop = 10 }
 
     public struct PartData
     {
@@ -45,7 +45,7 @@ namespace AviassemblyMultiplayer
     /// <summary>Wire format. Everything read here comes from another player, so every size is bounded.</summary>
     public static class Protocol
     {
-        public const string Version = "5";
+        public const string Version = "6";
         public const int MaxParts = 4000;
         // Steam drops unreliable packets above 1200 bytes.
         public const int MaxStateBytes = 1150;
@@ -54,10 +54,10 @@ namespace AviassemblyMultiplayer
 
         public static byte[] RequestPlane() => new[] { (byte)MessageType.RequestPlane };
 
-        public static byte[] WritePlane(int id, List<PartData> parts)
+        public static byte[] WritePlane(MessageType type, int id, List<PartData> parts)
         {
             using var ms = new MemoryStream();
-            ms.WriteByte((byte)MessageType.Plane);
+            ms.WriteByte((byte)type);
             using (var gz = new GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal, true))
             using (var w = new BinaryWriter(gz))
             {
