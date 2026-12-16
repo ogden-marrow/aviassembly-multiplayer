@@ -31,6 +31,10 @@ namespace AviassemblyMultiplayer
         public bool Shown => root != null && root.activeSelf;
         public bool Crashed => hasPlane && states.Count > 0 && !states[states.Count - 1].Visible;
         public bool Flying => Time.unscaledTime - lastReceived < 3f;
+        /// <summary>Where this player is, for the map. Known even before their plane has been built here.</summary>
+        public bool OnMap => Flying && states.Count > 0 && states[states.Count - 1].Visible;
+        public Vector3 MapPosition => states.Count == 0 ? Vector3.zero : states[states.Count - 1].Position + states[states.Count - 1].Rotation * Offset;
+        public Vector3 MapForward => states.Count == 0 ? Vector3.forward : states[states.Count - 1].Rotation * Vector3.forward;
         public Vector3 Position => root != null ? root.transform.position : Vector3.zero;
 
         public bool Needs(int id) => !hasPlane || planeId != id;

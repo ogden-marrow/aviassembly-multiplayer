@@ -30,6 +30,14 @@ namespace AviassemblyMultiplayer
         public bool Empty => Money == 0f && Scrap == 0 && AdvancedScrap == 0 && Parts.Count + Cells.Count + NewQuests.Count
             + Quests.Count + Airports.Count + ScrapTaken.Count + FiresOut.Count == 0;
 
+        /// <summary>The part that is safe to apply anywhere, and the part that needs the flight scene.</summary>
+        public (ProgressChange now, ProgressChange later) Split()
+        {
+            var now = new ProgressChange { Money = Money, Scrap = Scrap, AdvancedScrap = AdvancedScrap, Parts = Parts, Cells = Cells };
+            var later = new ProgressChange { NewQuests = NewQuests, Quests = Quests, Airports = Airports, ScrapTaken = ScrapTaken, FiresOut = FiresOut };
+            return (now, later);
+        }
+
         public void Write(BinaryWriter w)
         {
             w.Write(Money); w.Write(Scrap); w.Write(AdvancedScrap);
@@ -103,7 +111,7 @@ namespace AviassemblyMultiplayer
         static IEnumerable<Airport> Airports => Singleton<AirportManager>.Instance.airports.Where(a => !string.IsNullOrEmpty(a.id));
 
         const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        static T Get<T>(object o, string field) => (T)o.GetType().GetField(field, Private).GetValue(o);
+        static T Get<T>(object o, string field) => o == null ? default : (T)o.GetType().GetField(field, Private).GetValue(o);
         static object Call(object o, string method, params object[] args) => o.GetType().GetMethod(method, Private).Invoke(o, args);
 
         /// <summary>Takes the save as it is now as the point to measure changes from.</summary>
@@ -113,8 +121,9 @@ namespace AviassemblyMultiplayer
             scrap = Research.researchPoints;
             advancedScrap = Research.advancedResearchPoints;
             parts = Research.unlockedParts.Count;
-            cells = Discovered.Count;
-            generated = Generated.Count;
+            // A manager that is not loaded right now (the hangar has no flight scene) keeps its old baseline.
+            cells = Discovered?.Count ?? cells;
+            generated = Generated?.Count ?? generated;
             quests.Clear();
             airports.Clear();
             foreach (var a in Airports)
@@ -122,8 +131,8 @@ namespace AviassemblyMultiplayer
                 airports[a] = (a.currentQuest, a.questInitialized);
                 foreach (var q in a.allQuests) quests[q] = StateOf(q);
             }
-            scrapTaken = TakenByName();
-            firesOut = OutFires();
+            scrapTaken = TakenByName() ?? scrapTaken;
+            firesOut = OutFires() ?? firesOut;
         }
 
         /// <summary>Everything the player changed since the last call.</summary>
@@ -135,10 +144,10 @@ namespace AviassemblyMultiplayer
                 Scrap = Research.researchPoints - scrap,
                 AdvancedScrap = Research.advancedResearchPoints - advancedScrap,
                 Parts = Research.unlockedParts.Skip(parts).Where(p => p != null).Select(p => p.name).ToList(),
-                Cells = Discovered.Skip(cells).ToList(),
-                FiresOut = OutFires().Except(firesOut).ToList()
+                Cells = Discovered?.Skip(cells).ToList() ?? new List<Vector2Int>(),
+                FiresOut = OutFires()?.Except(firesOut).ToList() ?? new List<int>()
             };
-            foreach (var q in Generated.Skip(generated))
+            foreach (var q in Generated?.Skip(generated) ?? Enumerable.Empty<ContainerQuest>())
                 change.NewQuests.Add(new ProgressChange.NewQuest
                 {
                     Airport = q.questGiver.id, Id = q.questID,
@@ -159,7 +168,7 @@ namespace AviassemblyMultiplayer
                 if (!airports.TryGetValue(a, out var was) || was.quest != a.currentQuest || was.accepted != a.questInitialized)
                     change.Airports.Add(new ProgressChange.AirportChange { Airport = a.id, Quest = a.currentQuest?.questID ?? "", Accepted = a.questInitialized });
             }
-            foreach (var pair in TakenByName())
+            foreach (var pair in TakenByName() ?? new Dictionary<string, int>())
             {
                 scrapTaken.TryGetValue(pair.Key, out int before);
                 if (pair.Value != before) change.ScrapTaken.Add((pair.Key, pair.Value - before));
@@ -189,11 +198,12 @@ namespace AviassemblyMultiplayer
                 announce("unlocked " + (string.IsNullOrEmpty(part.partName) ? part.name : new LocalisedString(part.partName).value));
             }
 
-            var known = new HashSet<Vector2Int>(Discovered);
-            var fresh = change.Cells.Where(known.Add).ToList();
+            var seen = Discovered;
+            var known = new HashSet<Vector2Int>(seen ?? new List<Vector2Int>());
+            var fresh = seen == null ? new List<Vector2Int>() : change.Cells.Where(known.Add).ToList();
             if (fresh.Count > 0)
             {
-                Discovered.AddRange(fresh);
+                seen.AddRange(fresh);
                 // The map only exists while flying, and reads the fog again whenever it loads.
                 if (Singleton<Map>.Instance != null) Singleton<FogOfWar>.Instance.GetFogOfWarTexture();
             }
@@ -217,7 +227,7 @@ namespace AviassemblyMultiplayer
                 }
 
             foreach (var (continent, count) in change.ScrapTaken) TakeScrap(continent, count);
-            var fires = Fires;
+            var fires = Fires ?? Array.Empty<Fire>();
             foreach (int i in change.FiresOut)
             {
                 if (i < 0 || i >= fires.Length || fires[i].health <= 0f) continue;
@@ -274,7 +284,7 @@ namespace AviassemblyMultiplayer
         {
             var continents = Singleton<ContinentManager>.Instance;
             var continent = continents.continents.FirstOrDefault(c => c.continentType.name == name);
-            if (continent == null || count <= 0) return;
+            if (continent == null || count <= 0 || Taken == null) return;
             Taken.TryGetValue(continent, out int before);
             Taken[continent] = before + count;
 

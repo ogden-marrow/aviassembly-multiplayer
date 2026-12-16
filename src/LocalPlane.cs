@@ -21,6 +21,9 @@ namespace AviassemblyMultiplayer
 
         public byte[] PlaneMessage { get; private set; }
 
+        /// <summary>Forget the captured plane, so the next flight sends the plane as it is after editing.</summary>
+        public void Reset() => PlaneMessage = null;
+
         public static int World
         {
             get

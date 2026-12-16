@@ -159,6 +159,56 @@ namespace AviassemblyMultiplayer
         // Player names are other people's text: keep TextMeshPro from reading tags in them.
         static string Plain(string name) => "<noparse>" + (name ?? "?").Replace("</noparse>", "") + "</noparse>";
 
+        readonly List<GameObject> mapMarkers = new List<GameObject>();
+
+        /// <summary>Puts every player flying on your map, like the game's own plane icon.</summary>
+        public void DrawMapMarkers()
+        {
+            if (canvas == null) return;
+            int used = 0;
+            var map = Singleton<Map>.Instance;
+            if (map != null && map.gameObject.activeInHierarchy && map.playerIcon != null && map.mapTransform != null && LocalPlane.Flying)
+            {
+                float pad = map.playerIconPadding;
+                var rect = map.mapTransform.rect;
+                foreach (var (name, position, forward) in mod.MapPlanes())
+                {
+                    if (used == mapMarkers.Count) mapMarkers.Add(NewMapMarker(map));
+                    var marker = mapMarkers[used++];
+                    marker.SetActive(true);
+                    var at = map.GetInterpolator(position);
+                    at.x = Mathf.Clamp(at.x, pad, 1f - pad);
+                    at.y = Mathf.Clamp(at.y, pad, 1f - pad);
+                    marker.transform.position = map.mapTransform.TransformPoint(new Vector3(Mathf.LerpUnclamped(rect.xMin, rect.xMax, at.x), Mathf.LerpUnclamped(rect.yMin, rect.yMax, at.y), 0f));
+                    marker.transform.SetAsLastSibling();
+                    var flat = forward; flat.y = 0f;
+                    marker.transform.GetChild(0).eulerAngles = new Vector3(0f, 0f, -Vector3.SignedAngle(Vector3.forward, flat, Vector3.up));
+                    marker.transform.GetChild(1).GetComponent<TextMeshProUGUI>().text = Plain(name);
+                }
+            }
+            for (int i = used; i < mapMarkers.Count; i++) mapMarkers[i].SetActive(false);
+        }
+
+        GameObject NewMapMarker(Map map)
+        {
+            var root = new GameObject("MultiplayerMapMarker", typeof(RectTransform));
+            root.transform.SetParent(map.playerIcon.parent, false);
+            var icon = UnityEngine.Object.Instantiate(map.playerIcon.gameObject, root.transform);
+            icon.transform.localPosition = Vector3.zero;
+            icon.transform.localScale = map.playerIcon.localScale;
+            foreach (var g in icon.GetComponentsInChildren<Graphic>(true))
+            {
+                g.color = new Color(0.3f, 0.85f, 0.4f, g.color.a);
+                g.raycastTarget = false;
+            }
+            var label = Text(root.transform, "", 22, Color.white, TextAlignmentOptions.Center);
+            label.richText = true;
+            label.rectTransform.anchoredPosition = new Vector2(0f, -34f);
+            label.rectTransform.sizeDelta = new Vector2(300f, 30f);
+            label.fontSharedMaterial = OutlinedText();
+            return root;
+        }
+
         public void DrawTags()
         {
             if (canvas == null) return;

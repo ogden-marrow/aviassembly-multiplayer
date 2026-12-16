@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.2.3")]
+    [BepInPlugin("aviassembly.multiplayer", "Aviassembly Multiplayer", "0.3.0")]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource Log;
@@ -53,6 +53,7 @@ namespace AviassemblyMultiplayer
         {
             menuKey = key;
             echo = echoMode;
+            GameManager.flyModeLoaded += local.Reset;
             ui = new GameUI(this);
             shared = new SharedSave(Send, () => steam.Peers.Keys, NameOf, ui.Toast);
             steam.PeerLeft += (id, name) => { Remove(id); ui.Toast(name + " left"); shared.PeerLeft(id, name); };
@@ -101,6 +102,7 @@ namespace AviassemblyMultiplayer
             int world = flying ? LocalPlane.World : 0;
             foreach (var r in remotes.Values) r.Update(flying, world);
             ui.DrawTags();
+            ui.DrawMapMarkers();
         });
 
         void Guard(Action action)
@@ -200,6 +202,12 @@ namespace AviassemblyMultiplayer
         {
             foreach (var pair in remotes)
                 if (pair.Value.Shown) yield return (NameOf(pair.Key), pair.Value.Position);
+        }
+
+        public IEnumerable<(string name, Vector3 position, Vector3 forward)> MapPlanes()
+        {
+            foreach (var pair in remotes)
+                if (pair.Value.OnMap && pair.Value.World == LocalPlane.World) yield return (NameOf(pair.Key), pair.Value.MapPosition, pair.Value.MapForward);
         }
 
         public static string Distance(float metres) => metres < 1000f ? $"{metres:0} m" : $"{metres / 1000f:0.0} km";

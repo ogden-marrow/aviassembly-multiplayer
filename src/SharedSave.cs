@@ -32,6 +32,8 @@ namespace AviassemblyMultiplayer
         readonly HashSet<ulong> waiting = new HashSet<ulong>();
         readonly Dictionary<ulong, (int share, float seen)> offers = new Dictionary<ulong, (int, float)>();
         readonly Queue<byte[]> incoming = new Queue<byte[]>();
+        // Missions, scrap and fires only exist while flying, so changes to them wait for the next flight.
+        readonly List<(string who, ProgressChange change)> held = new List<(string, ProgressChange)>();
         int share;
         ulong host;
         string file;
@@ -95,6 +97,7 @@ namespace AviassemblyMultiplayer
             guests.Clear();
             waiting.Clear();
             incoming.Clear();
+            held.Clear();
             game = null;
             host = 0;
         }
@@ -139,6 +142,12 @@ namespace AviassemblyMultiplayer
             }
             if (Game.Loading) return;
             while (incoming.Count > 0) Receive(incoming.Dequeue());
+            if (held.Count > 0 && LocalPlane.Flying)
+            {
+                SendChanges();
+                foreach (var (who, later) in held.ToList()) progress.Apply(later, what => toast(who + " " + what));
+                held.Clear();
+            }
             if (now < nextCollect) return;
             nextCollect = now + CollectInterval;
             SendChanges();
@@ -229,7 +238,11 @@ namespace AviassemblyMultiplayer
             SendChanges();
             if (State == Role.Host) foreach (var guest in guests) if (guest != origin) send(guest, data, true);
             var who = nameOf(origin == 0 ? host : origin);
-            progress.Apply(change, what => toast(who + " " + what));
+            if (LocalPlane.Flying) { progress.Apply(change, what => toast(who + " " + what)); return; }
+            // Editing the plane in the hangar: take what is safe now, keep the rest for the next flight.
+            var (safe, later) = change.Split();
+            progress.Apply(safe, what => toast(who + " " + what));
+            if (!later.Empty) held.Add((who, later));
         }
 
         void Load(byte[] packet)

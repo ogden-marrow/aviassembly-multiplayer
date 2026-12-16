@@ -11,6 +11,7 @@ public enum MapType { Forest, Desert, Snow, Flat, Hills, Ocean }
 public class GameManager : Singleton<GameManager>
 {
     public static GameMode gameMode;
+    public static event System.Action flyModeLoaded { add { } remove { } }
     public string currentSaveFile;
     public bool inMenu;
     public GameModeData gameModeData;
@@ -35,7 +36,13 @@ public class FlightWarningManager : Singleton<FlightWarningManager> { public Fli
 public class PhotoModeManager : MonoBehaviour { public Canvas regularCanvas; }
 public class TextLocaliserUI : MonoBehaviour { }
 public struct LocalisedString { public LocalisedString(string key) { } public string value => null; }
-public class Map : Singleton<Map> { }
+public class Map : Singleton<Map>
+{
+    public RectTransform mapTransform;
+    public Transform playerIcon;
+    public float playerIconPadding;
+    public Vector2 GetInterpolator(Vector3 worldPosition) => default;
+}
 public class HighlightInstance { }
 public class AiportHighlighterManager : Singleton<AiportHighlighterManager> { public static void RemoveHighlightInstance(HighlightInstance instance) { } }
 
