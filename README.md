@@ -32,7 +32,7 @@ Friends play in a copy named `Shared - name`, and their own saves are not touche
 
 Cargo, plane designs and where you are stay your own. Story scenes play for each player, and Steam achievements that follow from shared missions unlock for everyone. If two players unlock the same part or deliver the same mission in the same instant, it can count twice.
 
-To check it alone, turn on **Solo test**: a copy of your own plane flies beside you.
+To check it alone, set `Echo = true` in `BepInEx/config/aviassembly.multiplayer.cfg`: a copy of your own plane flies beside you.
 
 ## Planes
 
