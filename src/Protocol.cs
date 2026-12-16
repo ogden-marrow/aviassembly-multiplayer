@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace AviassemblyMultiplayer
 {
-    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3, OfferSave = 4, RequestSave = 5, Save = 6, Change = 7, StopSharing = 8 }
+    public enum MessageType : byte { Plane = 1, State = 2, RequestPlane = 3, OfferSave = 4, RequestSave = 5, Save = 6, Change = 7, StopSharing = 8, Ready = 9 }
 
     public struct PartData
     {

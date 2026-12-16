@@ -14,6 +14,18 @@ An unofficial fan mod, not affiliated with the developer of Aviassembly.
 4. Friends accept the invite, or copy the lobby code and click **Join with copied code**. Lobbies are open to Steam friends only.
 5. Everyone loads the same map (any campaign save, or the same sandbox map) and takes off.
 
+## Playing together
+
+1. Everyone opens Multiplayer at the title screen while in the same lobby.
+2. Friends tap **I'm ready, wait for the host**.
+3. The host taps **Choose a save to play together** and picks a save. It loads, is shared, and every ready friend is put into it.
+
+If the host is already in a game, **Start playing together** shares that save instead.
+
+## Updates
+
+The mod checks GitHub for a new version when the game starts and downloads it. It installs the next time the game starts. Turn this off with `AutoUpdate` in `BepInEx/config/aviassembly.multiplayer.cfg`.
+
 ## Shared saves
 
 1. One player loads a save and clicks **Share my save**.

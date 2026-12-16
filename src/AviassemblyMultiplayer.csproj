@@ -25,6 +25,7 @@
     <Reference Include="$(Managed)/UnityEngine.InputLegacyModule.dll" Private="false" />
     <Reference Include="$(Managed)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="$(Managed)/UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="$(Managed)/UnityEngine.UnityWebRequestModule.dll" Private="false" />
     <Reference Include="$(Managed)/UnityEngine.ParticleSystemModule.dll" Private="false" />
   </ItemGroup>
 </Project>

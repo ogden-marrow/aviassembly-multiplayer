@@ -24,4 +24,6 @@ for stub in UnityEngine.UI Unity.TextMeshPro Facepunch.Steamworks.Win64 Assembly
 done
 dotnet build src/AviassemblyMultiplayer.csproj -c Release -nologo -v quiet -warnaserror \
   -p:Managed="$managed" -p:BepInExCore="$work/bepinex/BepInEx/core" -o "$work/out"
-./package.sh "$work/out/AviassemblyMultiplayer.dll" "$work/bepinex"
+dotnet build updater/AviassemblyMultiplayerUpdater.csproj -c Release -nologo -v quiet -warnaserror \
+  -p:BepInExCore="$work/bepinex/BepInEx/core" -o "$work/updater"
+./package.sh "$work/out/AviassemblyMultiplayer.dll" "$work/updater/AviassemblyMultiplayerUpdater.dll" "$work/bepinex"

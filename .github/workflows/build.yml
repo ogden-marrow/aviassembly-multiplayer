@@ -22,7 +22,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: AviassemblyMultiplayer
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.dll
           if-no-files-found: error
 
   release:
@@ -39,6 +41,6 @@ jobs:
           path: dist
       - name: Check that the tag matches the version
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version_number thunderstore/manifest.json)"
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.dll --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

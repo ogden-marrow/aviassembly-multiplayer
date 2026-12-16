@@ -29,7 +29,10 @@ namespace AviassemblyMultiplayer
         GameObject canvas, panel, dim, pill, invite, toast;
         Image pillDot, panelDot;
         TextMeshProUGUI pillText, statusText, inviteText, toastText, testText, help;
-        GameObject host, join, inviteButton, shareButton, copy, leave, playersCard;
+        GameObject host, join, inviteButton, shareButton, copy, leave, playersCard, readyButton, pickButton;
+        TextMeshProUGUI readyText, pickText;
+        readonly List<(GameObject button, TextMeshProUGUI text)> saveButtons = new List<(GameObject, TextMeshProUGUI)>();
+        bool picking;
         TextMeshProUGUI copyText, shareText;
         readonly List<(GameObject row, TextMeshProUGUI name, TextMeshProUGUI state)> rows = new List<(GameObject, TextMeshProUGUI, TextMeshProUGUI)>();
         readonly List<TextMeshProUGUI> tags = new List<TextMeshProUGUI>();
@@ -98,7 +101,21 @@ namespace AviassemblyMultiplayer
             var shared = mod.Shared;
             bool sharing = shared.State != SharedSave.Role.None;
             shareButton.SetActive(steam.Connected && (sharing || shared.CanShare || shared.CanJoin));
-            shareText.text = sharing ? "Stop sharing" : shared.CanJoin ? $"Play in {Plain(shared.Partner)}'s save" : "Share my save";
+            shareText.text = sharing ? "Stop sharing" : shared.CanJoin ? $"Play in {Plain(shared.Partner)}'s save" : "Start playing together";
+            // The lobby: one friend picks a save, the others say they are ready, and all go in together.
+            bool atTitle = game != null && game.inMenu && !game.Loading;
+            bool lobby = steam.Connected && !sharing && !shared.Starting;
+            readyButton.SetActive(lobby && atTitle && shared.Offer == 0);
+            readyText.text = shared.Ready ? "Ready: waiting for the host (tap to cancel)" : "I'm ready, wait for the host";
+            pickButton.SetActive(lobby && atTitle && shared.Offer == 0);
+            pickText.text = picking ? "Cancel" : "Choose a save to play together";
+            var saves = picking && lobby && atTitle ? SharedSave.RecentSaves() : new List<string>();
+            for (int i = 0; i < saveButtons.Count; i++)
+            {
+                saveButtons[i].button.SetActive(i < saves.Count);
+                if (i < saves.Count) saveButtons[i].text.text = Plain(saves[i]);
+            }
+            if (!lobby) picking = false;
             copyText.text = Time.unscaledTime < copiedUntil ? "Copied" : "Copy lobby code";
             testText.text = mod.Echo ? "Solo test: on" : "Solo test: off";
             help.text = mod.Echo ? "Take off and a copy of your plane flies beside you."
@@ -106,7 +123,7 @@ namespace AviassemblyMultiplayer
                 : "To join, accept a Steam invite or copy a lobby code.";
 
             var list = mod.Players().ToList();
-            if (steam.Connected) list.Insert(0, ("You", LocalPlane.Flying ? "flying" : "not flying"));
+            if (steam.Connected) list.Insert(0, ("You", LocalPlane.Flying ? "flying" : shared.Ready ? "ready" : "not flying"));
             playersCard.SetActive(list.Count > 0);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -125,9 +142,11 @@ namespace AviassemblyMultiplayer
                 case SharedSave.Role.Loading: return $"Getting {Plain(shared.Partner)}'s save...";
                 case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s scrap, parts, map and missions. Money is your own.";
             }
+            if (shared.Starting) return "Loading the save to share...";
             if (shared.CanJoin) return "You get your own copy. Your saves are not touched.";
             if (shared.Offer != 0) return $"{Plain(shared.Partner)} is sharing their save. Go to the title screen to join it.";
-            return shared.CanShare ? "Share your save to play one campaign together." : "Load a game and take off to see each other.";
+            if (shared.CanShare) return "Start playing together: friends who are ready at the title screen join you in this save.";
+            return "At the title screen: one of you chooses a save, the others tap ready, and you all go in together.";
         }
 
         static bool GameIsTalking()
@@ -165,6 +184,8 @@ namespace AviassemblyMultiplayer
         public void DrawMapMarkers()
         {
             if (canvas == null) return;
+            // The map belongs to the flight scene, so its markers go when that scene does.
+            mapMarkers.RemoveAll(m => m == null);
             int used = 0;
             var map = Singleton<Map>.Instance;
             if (map != null && map.gameObject.activeInHierarchy && map.playerIcon != null && map.mapTransform != null && LocalPlane.Flying)
@@ -336,6 +357,22 @@ namespace AviassemblyMultiplayer
                 else if (mod.Shared.CanJoin) mod.Shared.Join();
                 else mod.Shared.Share();
             }, out shareText);
+            readyButton = Button(panel.transform, "", Orange, () => mod.Shared.SetReady(!mod.Shared.Ready), out readyText);
+            pickButton = Button(panel.transform, "", Grey, () => picking = !picking, out pickText);
+            for (int i = 0; i < 6; i++)
+            {
+                var b = Button(panel.transform, "", Grey, () => { }, out var t);
+                int index = i;
+                b.GetComponent<Button>().onClick.AddListener(() =>
+                {
+                    var list = SharedSave.RecentSaves();
+                    if (index >= list.Count) return;
+                    picking = false;
+                    panel.SetActive(false);
+                    mod.Shared.StartWith(list[index]);
+                });
+                saveButtons.Add((b, t));
+            }
             copy = Button(panel.transform, "Copy lobby code", Grey, () =>
             {
                 GUIUtility.systemCopyBuffer = mod.Steam.Code;
