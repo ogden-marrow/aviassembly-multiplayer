@@ -1,6 +1,6 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.3.0).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.3.1).
 
 ![Two planes on a runway](https://raw.githubusercontent.com/ogden-marrow/aviassembly-multiplayer/main/docs/flying.jpg)
 
@@ -30,7 +30,7 @@ The mod checks GitHub for a new version when the game starts and downloads it. I
 
 1. One player loads a save and clicks **Share my save**.
 2. Friends, from the title screen, open Multiplayer and click **Play in _name_'s save**. They start in the hangar.
-3. From then on you all share scrap (research), unlocked parts (the tech tree), explored map, missions, random missions and put-out fires. Everyone keeps their own money.
+3. From then on you all share scrap (research), unlocked parts (the tech tree), explored map, missions, random missions and put-out fires. Money earned by anyone is added for everyone, but what you spend comes only out of your own money.
 
 Friends play in a copy named `Shared - name`, and their own saves are not touched. Joining the same player again replaces that copy with theirs (the previous one is kept as `.plane.bak`). When sharing stops, everyone keeps their copy. Only the sharing player's save collects what everyone did while they play, so save it as you normally would.
 
