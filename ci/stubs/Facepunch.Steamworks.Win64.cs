@@ -45,6 +45,7 @@ namespace Steamworks.Data
     {
         public SteamId Id => default;
         public IEnumerable<Friend> Members => null;
+        public Friend Owner => default;
         public void Leave() { }
         public string GetData(string key) => null;
         public bool SetData(string key, string value) => false;

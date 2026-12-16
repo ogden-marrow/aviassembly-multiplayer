@@ -12,14 +12,14 @@ namespace AviassemblyMultiplayer
     {
         public static ManualLogSource Log;
 
-        public const string Version = "0.3.1";
+        public const string Version = "0.4.0";
 
         void Awake()
         {
             Log = Logger;
             var menuKey = Config.Bind("General", "MenuKey", KeyCode.F8, "Opens the multiplayer window.");
             var echo = Config.Bind("Debug", "Echo", false, "Shows a copy of your own plane beside you, to test without a second player.");
-            var update = Config.Bind("General", "AutoUpdate", true, "Downloads new versions of this mod when the game starts. They are installed the next time it starts.");
+            var update = Config.Bind("General", "AutoUpdate", true, "Checks for a new version of this mod when the game starts and offers to install it.");
             // A separate object, because the game's scene changes can take the plugin's own one down.
             var host = new GameObject("AviassemblyMultiplayer") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(host);
@@ -46,6 +46,7 @@ namespace AviassemblyMultiplayer
         SharedSave shared;
 
         public SteamSession Steam => steam;
+        public void DownloadUpdate(string version, Action<bool> done) => StartCoroutine(AutoUpdate.Download(version, done));
         public SharedSave Shared => shared;
         public string MenuKey => menuKey.Value.ToString();
         public bool Echo { get => echo.Value; set => echo.Value = value; }
@@ -58,10 +59,10 @@ namespace AviassemblyMultiplayer
             echo = echoMode;
             GameManager.flyModeLoaded += local.Reset;
             ui = new GameUI(this);
-            shared = new SharedSave(Send, () => steam.Peers.Keys, NameOf, ui.Toast);
+            shared = new SharedSave(Send, () => steam.Peers.Keys, NameOf, ui.Toast, () => steam.HostId);
             steam.PeerLeft += (id, name) => { Remove(id); ui.Toast(name + " left"); shared.PeerLeft(id, name); };
             steam.Leaving += shared.Stop;
-            if (autoUpdate.Value) StartCoroutine(AutoUpdate.Check(Plugin.Version, v => ui.Toast("Version " + v + " is downloaded. Restart the game to update.")));
+            if (autoUpdate.Value) StartCoroutine(AutoUpdate.Check(Plugin.Version, ui.OfferUpdate));
             steam.PeerJoined += name => ui.Toast(name + " joined");
         }
 
@@ -218,8 +219,9 @@ namespace AviassemblyMultiplayer
 
         string Describe(ulong peer)
         {
-            if (!remotes.TryGetValue(peer, out var r) || !r.Flying) return shared.IsReady(peer) ? "ready" : "not flying";
-            if (!LocalPlane.Flying) return "flying";
+            string role = peer == steam.HostId ? "host, " : "";
+            if (!remotes.TryGetValue(peer, out var r) || !r.Flying) return role + (shared.AtTitle(peer) ? "in the lobby" : "in the game");
+            if (!LocalPlane.Flying) return role + "flying";
             if (r.World != LocalPlane.World) return "on a different map";
             if (r.Crashed) return "crashed";
             return r.Shown ? Distance(Vector3.Distance(r.Position, Singleton<PlaneContainer>.Instance.transform.position)) : "loading";

@@ -1,6 +1,6 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.3.1).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.4.0).
 
 ![Two planes on a runway](https://raw.githubusercontent.com/ogden-marrow/aviassembly-multiplayer/main/docs/flying.jpg)
 
@@ -8,23 +8,19 @@ An unofficial fan mod, not affiliated with the developer of Aviassembly.
 
 ## Use
 
-1. Everyone installs the mod and starts the game through Steam.
-2. A badge at the top of the screen shows the mod is running: grey when ready, green when online, red if something is wrong.
-3. Click **Multiplayer** in the title or pause menu, or press **F8**. One player clicks **Host a game**, then **Invite friends**.
-4. Friends accept the invite, or copy the lobby code and click **Join with copied code**. Lobbies are open to Steam friends only.
-5. Everyone loads the same map (any campaign save, or the same sandbox map) and takes off.
+Everyone installs the mod and starts the game through Steam. A badge at the top of the screen shows the mod is running: grey when ready, green when online, red if something is wrong. Open the mod with **Multiplayer** in the title or pause menu, or **F8**. Lobbies are open to Steam friends only.
 
 ## Playing together
 
-1. Everyone opens Multiplayer at the title screen while in the same lobby.
-2. Friends tap **I'm ready, wait for the host**.
-3. The host taps **Choose a save to play together** and picks a save. It loads, is shared, and every ready friend is put into it.
+1. One player clicks **Multiplayer** at the title screen and **Host a game**, then **Invite friends**.
+2. Friends accept the Steam invite. The lobby opens for everyone.
+3. The host chooses a save and presses **Start**. Everyone goes into that save together, in the hangar.
 
-If the host is already in a game, **Start playing together** shares that save instead.
+Already in a game? The host can press **Bring friends into this save**, and friends at the title screen are brought in.
 
 ## Updates
 
-The mod checks GitHub for a new version when the game starts and downloads it. It installs the next time the game starts. Turn this off with `AutoUpdate` in `BepInEx/config/aviassembly.multiplayer.cfg`.
+When a new version is out, the game asks whether to update. Click **Update now**, then restart the game. Turn this off with `AutoUpdate` in `BepInEx/config/aviassembly.multiplayer.cfg`.
 
 ## Shared saves
 

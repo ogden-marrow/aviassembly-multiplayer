@@ -31,6 +31,9 @@ namespace AviassemblyMultiplayer
 
         public bool Ready => SteamClient.IsValid;
         public bool Connected => lobby.HasValue;
+        /// <summary>True for the player who created the lobby (Steam hands it on if they leave).</summary>
+        public bool IsHost => lobby.HasValue && lobby.Value.Owner.Id == SteamClient.SteamId;
+        public ulong HostId => lobby.HasValue ? (ulong)lobby.Value.Owner.Id : 0UL;
         public bool Busy => busy;
         public string Code => lobby?.Id.Value.ToString();
 

@@ -28,17 +28,24 @@ namespace AviassemblyMultiplayer
 
         GameObject canvas, panel, dim, pill, invite, toast;
         Image pillDot, panelDot;
-        TextMeshProUGUI pillText, statusText, inviteText, toastText, testText, help;
-        GameObject host, join, inviteButton, shareButton, copy, leave, playersCard, readyButton, pickButton;
-        TextMeshProUGUI readyText, pickText;
-        readonly List<(GameObject button, TextMeshProUGUI text)> saveButtons = new List<(GameObject, TextMeshProUGUI)>();
-        bool picking;
-        TextMeshProUGUI copyText, shareText;
+        TextMeshProUGUI pillText, statusText, inviteText, toastText, help;
+        GameObject hostButton, inviteButton, shareButton, startButton, leave, playersCard, savesCard;
+        TextMeshProUGUI shareText, startText, savesTitle;
+        readonly List<(GameObject button, Image image, TextMeshProUGUI text)> saveButtons = new List<(GameObject, Image, TextMeshProUGUI)>();
+        bool wasConnected;
+        GameObject updateBox, updateYes, updateNo;
+        TextMeshProUGUI updateText, updateYesText;
+        string updateVersion;
+        enum UpdateStep { None, Offered, Downloading, Ready, Failed }
+        UpdateStep updateStep;
+
+        /// <summary>A newer version exists: ask whether to install it.</summary>
+        public void OfferUpdate(string version) { updateVersion = version; updateStep = UpdateStep.Offered; }
         readonly List<(GameObject row, TextMeshProUGUI name, TextMeshProUGUI state)> rows = new List<(GameObject, TextMeshProUGUI, TextMeshProUGUI)>();
         readonly List<TextMeshProUGUI> tags = new List<TextMeshProUGUI>();
         GameObject menuButton, pauseButton;
         PhotoModeManager photo;
-        float toastUntil, copiedUntil, nextSearch;
+        float toastUntil, nextSearch;
         bool docked;
 
         public GameUI(Multiplayer mod) { this.mod = mod; }
@@ -85,45 +92,75 @@ namespace AviassemblyMultiplayer
 
             toast.SetActive(!busy && Time.unscaledTime < toastUntil);
             invite.SetActive(!busy && steam.PendingInvite.HasValue);
+            updateBox.SetActive(updateStep != UpdateStep.None && !busy);
+            if (updateBox.activeSelf)
+            {
+                updateText.text = updateStep == UpdateStep.Offered ? $"A new version of the multiplayer mod is out ({updateVersion})."
+                    : updateStep == UpdateStep.Downloading ? "Updating..."
+                    : updateStep == UpdateStep.Ready ? "Updated. Restart the game to finish."
+                    : "The update could not be downloaded. Try again later.";
+                updateYes.SetActive(updateStep == UpdateStep.Offered || updateStep == UpdateStep.Ready || updateStep == UpdateStep.Failed);
+                updateYesText.text = updateStep == UpdateStep.Offered ? "Update now" : "OK";
+                updateNo.SetActive(updateStep == UpdateStep.Offered);
+            }
             if (invite.activeSelf) inviteText.text = steam.PendingInviteFrom + " invited you to fly";
 
-            if (!panel.activeSelf) { dim.SetActive(false); return; }
+            // Joining or hosting a lobby at the title screen opens the lobby.
             var game = Singleton<GameManager>.Instance;
+            bool atTitle = game != null && game.inMenu && !game.Loading;
+            if (steam.Connected && !wasConnected && atTitle) panel.SetActive(true);
+            wasConnected = steam.Connected;
+
+            if (!panel.activeSelf) { dim.SetActive(false); return; }
             dim.SetActive(game != null && game.inMenu);
-            statusText.text = mod.Faulted ? "Something went wrong. Details are in BepInEx/LogOutput.log."
-                : steam.Ready ? (steam.Connected ? text : steam.Status == "Not connected" ? "The mod is working. You are not in a lobby yet." : steam.Status)
-                : "Steam is not connected. Start the game through Steam.";
-            host.SetActive(!steam.Connected);
-            join.SetActive(!steam.Connected);
-            inviteButton.SetActive(steam.Connected);
-            copy.SetActive(steam.Connected);
-            leave.SetActive(steam.Connected);
             var shared = mod.Shared;
             bool sharing = shared.State != SharedSave.Role.None;
-            shareButton.SetActive(steam.Connected && (sharing || shared.CanShare || shared.CanJoin));
-            shareText.text = sharing ? "Stop sharing" : shared.CanJoin ? $"Play in {Plain(shared.Partner)}'s save" : "Start playing together";
-            // The lobby: one friend picks a save, the others say they are ready, and all go in together.
-            bool atTitle = game != null && game.inMenu && !game.Loading;
-            bool lobby = steam.Connected && !sharing && !shared.Starting;
-            readyButton.SetActive(lobby && atTitle && shared.Offer == 0);
-            readyText.text = shared.Ready ? "Ready: waiting for the host (tap to cancel)" : "I'm ready, wait for the host";
-            pickButton.SetActive(lobby && atTitle && shared.Offer == 0);
-            pickText.text = picking ? "Cancel" : "Choose a save to play together";
-            var saves = picking && lobby && atTitle ? SharedSave.RecentSaves() : new List<string>();
-            for (int i = 0; i < saveButtons.Count; i++)
+            bool lobby = steam.Connected && atTitle && !sharing;
+            bool isHost = steam.IsHost;
+
+            statusText.text = mod.Faulted ? "Something went wrong. Details are in BepInEx/LogOutput.log."
+                : !steam.Ready ? "Steam is not connected. Start the game through Steam."
+                : !steam.Connected ? (steam.Status == "Not connected" ? "Host a game, or accept a friend's Steam invite." : steam.Status)
+                : shared.State == SharedSave.Role.Loading ? $"Loading {Plain(shared.Partner)}'s save..."
+                : shared.Starting ? (isHost ? "Starting..." : "The host is starting. Get ready...")
+                : lobby ? (isHost ? (shared.Chosen == null ? "Choose a save, then press Start." : "Press Start when everyone is here.")
+                    : shared.Chosen == null ? "Waiting for the host to choose a save." : $"The host chose {Plain(shared.Chosen)}. Waiting for Start.")
+                : text;
+
+            hostButton.SetActive(steam.Ready && !steam.Connected);
+            // Host at the title screen: pick a save and start.
+            bool picking = lobby && isHost && !shared.Starting;
+            savesCard.SetActive(picking);
+            if (picking)
             {
-                saveButtons[i].button.SetActive(i < saves.Count);
-                if (i < saves.Count) saveButtons[i].text.text = Plain(saves[i]);
+                var saves = SharedSave.RecentSaves();
+                savesTitle.text = saves.Count == 0 ? "No saves yet. Start a new game first." : "Choose a save";
+                for (int i = 0; i < saveButtons.Count; i++)
+                {
+                    var (button, image, label) = saveButtons[i];
+                    button.SetActive(i < saves.Count);
+                    if (i >= saves.Count) continue;
+                    bool selected = saves[i] == shared.Chosen;
+                    image.color = selected ? Orange : Color.white;
+                    label.color = selected ? Color.white : Ink;
+                    label.text = Plain(saves[i]);
+                }
             }
-            if (!lobby) picking = false;
-            copyText.text = Time.unscaledTime < copiedUntil ? "Copied" : "Copy lobby code";
-            testText.text = mod.Echo ? "Solo test: on" : "Solo test: off";
-            help.text = mod.Echo ? "Take off and a copy of your plane flies beside you."
-                : steam.Connected ? SharingHelp(shared)
-                : "To join, accept a Steam invite or copy a lobby code.";
+            startButton.SetActive(picking);
+            startText.text = shared.Chosen == null ? "Start" : "Start: " + Plain(shared.Chosen);
+            startButton.GetComponent<Image>().color = shared.Chosen == null ? Grey : Orange;
+            startText.color = shared.Chosen == null ? Faint : Color.white;
+            inviteButton.SetActive(steam.Connected && !shared.Starting);
+            // In a game: bring friends into it, or stop.
+            shareButton.SetActive(steam.Connected && !atTitle && (sharing ? shared.State != SharedSave.Role.Loading : shared.CanShare));
+            shareText.text = sharing ? "Stop sharing this save" : "Bring friends into this save";
+            leave.SetActive(steam.Connected);
+            help.gameObject.SetActive(!steam.Connected || sharing);
+            help.text = !steam.Connected ? "Your friends need this mod too. Lobbies are open to Steam friends only."
+                : SharingHelp(shared);
 
             var list = mod.Players().ToList();
-            if (steam.Connected) list.Insert(0, ("You", LocalPlane.Flying ? "flying" : shared.Ready ? "ready" : "not flying"));
+            if (steam.Connected) list.Insert(0, ("You", (isHost ? "host, " : "") + (LocalPlane.Flying ? "flying" : atTitle ? "in the lobby" : "in the game")));
             playersCard.SetActive(list.Count > 0);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -138,15 +175,10 @@ namespace AviassemblyMultiplayer
         {
             switch (shared.State)
             {
-                case SharedSave.Role.Host: return "Your save is shared. Friends who join it share your scrap, parts, map and missions, and earn what you earn. Spending is your own.";
-                case SharedSave.Role.Loading: return $"Getting {Plain(shared.Partner)}'s save...";
-                case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s scrap, parts, map and missions, and you both earn what either earns. Spending is your own.";
+                case SharedSave.Role.Host: return "Friends in this save share your scrap, parts, map and missions, and earn what you earn.";
+                case SharedSave.Role.Guest: return $"You share {Plain(shared.Partner)}'s scrap, parts, map and missions, and earn what they earn.";
             }
-            if (shared.Starting) return "Loading the save to share...";
-            if (shared.CanJoin) return "You get your own copy. Your saves are not touched.";
-            if (shared.Offer != 0) return $"{Plain(shared.Partner)} is sharing their save. Go to the title screen to join it.";
-            if (shared.CanShare) return "Start playing together: friends who are ready at the title screen join you in this save.";
-            return "At the title screen: one of you chooses a save, the others tap ready, and you all go in together.";
+            return "";
         }
 
         static bool GameIsTalking()
@@ -348,38 +380,36 @@ namespace AviassemblyMultiplayer
                 rows.Add((row, name, Text(row.transform, "", 24, Faint, TextAlignmentOptions.Right)));
             }
 
-            host = Button(panel.transform, "Host a game", Orange, mod.Steam.Host, out _);
-            join = Button(panel.transform, "Join with copied code", Grey, () => mod.Steam.Join(GUIUtility.systemCopyBuffer), out _);
-            inviteButton = Button(panel.transform, "Invite friends", Orange, mod.Steam.Invite, out _);
-            shareButton = Button(panel.transform, "Share my save", Grey, () =>
-            {
-                if (mod.Shared.State != SharedSave.Role.None) mod.Shared.Stop();
-                else if (mod.Shared.CanJoin) mod.Shared.Join();
-                else mod.Shared.Share();
-            }, out shareText);
-            readyButton = Button(panel.transform, "", Orange, () => mod.Shared.SetReady(!mod.Shared.Ready), out readyText);
-            pickButton = Button(panel.transform, "", Grey, () => picking = !picking, out pickText);
+            hostButton = Button(panel.transform, "Host a game", Orange, mod.Steam.Host, out _);
+
+            savesCard = CardBox(panel.transform, "Saves");
+            var saves = savesCard.AddComponent<VerticalLayoutGroup>();
+            saves.padding = new RectOffset(14, 14, 12, 14);
+            saves.spacing = 8;
+            saves.childForceExpandHeight = false;
+            saves.childControlHeight = saves.childControlWidth = true;
+            savesTitle = Text(savesCard.transform, "Choose a save", 24, Faint, TextAlignmentOptions.Left);
             for (int i = 0; i < 6; i++)
             {
-                var b = Button(panel.transform, "", Grey, () => { }, out var t);
                 int index = i;
-                b.GetComponent<Button>().onClick.AddListener(() =>
+                var b = Button(savesCard.transform, "", Color.white, () =>
                 {
                     var list = SharedSave.RecentSaves();
-                    if (index >= list.Count) return;
-                    picking = false;
-                    panel.SetActive(false);
-                    mod.Shared.StartWith(list[index]);
-                });
-                saveButtons.Add((b, t));
+                    if (index < list.Count) mod.Shared.Choose(list[index]);
+                }, out var label);
+                b.GetComponent<LayoutElement>().preferredHeight = 50;
+                label.fontSize = 25;
+                saveButtons.Add((b, b.GetComponent<Image>(), label));
             }
-            copy = Button(panel.transform, "Copy lobby code", Grey, () =>
+            startButton = Button(panel.transform, "Start", Orange, () => { mod.Shared.Start(); }, out startText);
+
+            inviteButton = Button(panel.transform, "Invite friends", Grey, mod.Steam.Invite, out _);
+            shareButton = Button(panel.transform, "", Grey, () =>
             {
-                GUIUtility.systemCopyBuffer = mod.Steam.Code;
-                copiedUntil = Time.unscaledTime + 2f;
-            }, out copyText);
+                if (mod.Shared.State != SharedSave.Role.None) mod.Shared.Stop();
+                else mod.Shared.Share();
+            }, out shareText);
             leave = Button(panel.transform, "Leave lobby", Grey, mod.Steam.Leave, out _);
-            Button(panel.transform, "", Grey, () => mod.Echo = !mod.Echo, out testText);
 
             help = Text(panel.transform, "", 21, Faint, TextAlignmentOptions.Center);
             help.textWrappingMode = TextWrappingModes.Normal;
@@ -394,6 +424,29 @@ namespace AviassemblyMultiplayer
             toast.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             toastText = Text(toast.transform, "", 24, Ink, TextAlignmentOptions.Center);
             toastText.richText = false;
+
+            updateBox = Box(canvas.transform, "Update", Color.white, 5f);
+            Place(updateBox, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(520, 0));
+            var updateColumn = updateBox.AddComponent<VerticalLayoutGroup>();
+            updateColumn.padding = new RectOffset(24, 24, 20, 22);
+            updateColumn.spacing = 12;
+            updateColumn.childForceExpandHeight = false;
+            updateColumn.childControlHeight = updateColumn.childControlWidth = true;
+            updateBox.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var updateShadow = updateBox.AddComponent<Shadow>();
+            updateShadow.effectDistance = new Vector2(3, -5);
+            updateShadow.effectColor = new Color(0, 0, 0, 0.35f);
+            Text(updateBox.transform, "Update", 36, Ink, TextAlignmentOptions.Center);
+            updateText = Text(updateBox.transform, "", 25, Ink, TextAlignmentOptions.Center);
+            updateText.textWrappingMode = TextWrappingModes.Normal;
+            updateYes = Button(updateBox.transform, "Update now", Orange, () =>
+            {
+                if (updateStep != UpdateStep.Offered) { updateStep = UpdateStep.None; return; }
+                updateStep = UpdateStep.Downloading;
+                mod.DownloadUpdate(updateVersion, ok => updateStep = ok ? UpdateStep.Ready : UpdateStep.Failed);
+            }, out updateYesText);
+            updateNo = Button(updateBox.transform, "Later", Grey, () => updateStep = UpdateStep.None, out _);
+            updateBox.SetActive(false);
 
             invite = Box(canvas.transform, "Invite", Color.white, 5f);
             Place(invite, new Vector2(0.5f, 1f), new Vector2(0, -134), new Vector2(480, 0));

@@ -26,6 +26,7 @@ namespace AviassemblyMultiplayer
         readonly Func<IEnumerable<ulong>> peers;
         readonly Func<ulong, string> nameOf;
         readonly Action<string> toast;
+        readonly Func<ulong> hostOfLobby;
 
         readonly Progress progress = new Progress();
         readonly HashSet<ulong> guests = new HashSet<ulong>();
@@ -42,14 +43,19 @@ namespace AviassemblyMultiplayer
 
         public Role State { get; private set; }
 
-        // The lobby: friends say they are ready at the title screen, and are thrown into the save as soon as it is shared.
-        readonly Dictionary<ulong, (bool ready, float seen)> readyBy = new Dictionary<ulong, (bool, float)>();
+        // The lobby: everyone at the title screen sees the save the host chose, and goes in when the host starts.
+        readonly Dictionary<ulong, (bool atTitle, float seen)> where = new Dictionary<ulong, (bool, float)>();
+        float nextLobby, loadRequested;
         bool startWhenLoaded;
-        float nextReady, loadRequested;
-        public bool Ready { get; private set; }
-        public bool Starting => startWhenLoaded;
-        public bool IsReady(ulong peer) => readyBy.TryGetValue(peer, out var r) && r.ready && Time.unscaledTime - r.seen < 6f;
-        public void SetReady(bool ready) { Ready = ready; nextReady = 0f; }
+        float startRequested = -1f;
+        /// <summary>The save the lobby will play: chosen here by the host, or as the host told us.</summary>
+        public string Chosen { get; private set; }
+        /// <summary>The host has pressed Start and is loading.</summary>
+        public bool Starting { get; private set; }
+        public bool AtTitle(ulong peer) => where.TryGetValue(peer, out var w) && w.atTitle && Time.unscaledTime - w.seen < 5f;
+        static bool OnTitleScreen => Game != null && Game.inMenu && !Game.Loading;
+
+        public void Choose(string save) { Chosen = save; nextLobby = 0f; }
 
         /// <summary>The saves to choose from, newest first. Copies made by joining a shared save are left out.</summary>
         public static List<string> RecentSaves()
@@ -60,20 +66,41 @@ namespace AviassemblyMultiplayer
                 .Select(f => Path.GetFileNameWithoutExtension(f.Name)).Where(n => !n.StartsWith(FilePrefix)).Take(6).ToList();
         }
 
-        /// <summary>Loads a save from the title screen and shares it as soon as it is open.</summary>
-        public void StartWith(string save)
+        /// <summary>Host: loads the chosen save into the hangar and shares it as soon as it is open.</summary>
+        public void Start()
+        {
+            if (State != Role.None || Chosen == null) return;
+            // The title screen can still be settling for a moment, so keep trying for a while.
+            startRequested = Time.unscaledTime;
+            Starting = true;
+            nextLobby = 0f;
+        }
+
+        void Begin()
         {
             var g = Game;
-            if (State != Role.None || g == null || !g.inMenu || g.Loading) return;
-            g.currentSaveFile = save;
-            startWhenLoaded = true;
+            // Everyone starts in the hangar together, so open the host's save there too.
+            var path = Path.Combine(Application.persistentDataPath, "SaveGames", Chosen + ".plane");
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                if (bytes.Length > GameModeOffset + 4 && BitConverter.ToInt32(bytes, GameModeOffset) != (int)GameMode.Building)
+                {
+                    BitConverter.GetBytes((int)GameMode.Building).CopyTo(bytes, GameModeOffset);
+                    File.WriteAllBytes(path, bytes);
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Could not open " + Chosen + ": " + e.Message); toast("That save could not be opened"); Starting = false; return; }
+            g.currentSaveFile = Chosen;
+            Starting = startWhenLoaded = true;
             loadRequested = Time.unscaledTime;
+            nextLobby = 0f;
             g.StartGame();
         }
 
-        public SharedSave(Action<ulong, byte[], bool> send, Func<IEnumerable<ulong>> peers, Func<ulong, string> nameOf, Action<string> toast)
+        public SharedSave(Action<ulong, byte[], bool> send, Func<IEnumerable<ulong>> peers, Func<ulong, string> nameOf, Action<string> toast, Func<ulong> hostOfLobby)
         {
-            this.send = send; this.peers = peers; this.nameOf = nameOf; this.toast = toast;
+            this.send = send; this.peers = peers; this.nameOf = nameOf; this.toast = toast; this.hostOfLobby = hostOfLobby;
         }
 
         static GameManager Game => Singleton<GameManager>.Instance;
@@ -102,7 +129,6 @@ namespace AviassemblyMultiplayer
         public void Join()
         {
             if (!CanJoin) return;
-            Ready = false;
             host = Offer;
             share = offers[host].share;
             file = null;
@@ -137,7 +163,7 @@ namespace AviassemblyMultiplayer
             guests.Remove(peer);
             waiting.Remove(peer);
             offers.Remove(peer);
-            readyBy.Remove(peer);
+            where.Remove(peer);
             if (peer == host && State != Role.None) HostStopped(name);
         }
 
@@ -151,19 +177,26 @@ namespace AviassemblyMultiplayer
         {
             float now = Time.unscaledTime;
             foreach (var old in offers.Where(o => now - o.Value.seen > OfferLifetime).Select(o => o.Key).ToList()) offers.Remove(old);
+            if (now >= nextLobby)
+            {
+                nextLobby = now + 1f;
+                bool title = OnTitleScreen;
+                foreach (var peer in peers()) send(peer, Message(MessageType.Lobby, w => { w.Write(title); w.Write(Chosen ?? ""); w.Write(Starting); }), true);
+            }
             if (State == Role.None)
             {
-                if (startWhenLoaded && CanShare) { startWhenLoaded = false; Share(); }
-                else if (startWhenLoaded && Game != null && Game.inMenu && !Game.Loading && now - loadRequested > 60f) startWhenLoaded = false;
-                if (now >= nextReady)
+                if (startRequested >= 0f)
                 {
-                    nextReady = now + OfferInterval;
-                    foreach (var peer in peers()) send(peer, Message(MessageType.Ready, w => w.Write(Ready)), true);
+                    if (OnTitleScreen && Chosen != null) { startRequested = -1f; Begin(); }
+                    else if (now - startRequested > 10f) { startRequested = -1f; Starting = false; toast("The game could not be started. Try again."); }
                 }
-                // Ready friends go in the moment a save is shared.
-                if (Ready && Offer != 0 && CanJoin) Join();
+                if (startWhenLoaded && CanShare) { startWhenLoaded = false; Share(); }
+                else if (startWhenLoaded && OnTitleScreen && now - loadRequested > 60f) { startWhenLoaded = false; Starting = false; }
+                // Friends at the title screen go in the moment a save is shared.
+                if (CanJoin) Join();
                 return;
             }
+            Starting = false;
 
             if (State == Role.Loading)
             {
@@ -244,8 +277,17 @@ namespace AviassemblyMultiplayer
                     if (!offers.ContainsKey(from) && State == Role.None) toast(nameOf(from) + " is sharing their save");
                     offers[from] = (id, Time.unscaledTime);
                     break;
-                case MessageType.Ready:
-                    readyBy[from] = (r.ReadBoolean(), Time.unscaledTime);
+                case MessageType.Lobby:
+                    bool title = r.ReadBoolean();
+                    var chosen = r.ReadString();
+                    bool starting = r.ReadBoolean();
+                    where[from] = (title, Time.unscaledTime);
+                    // Only the host's choice counts.
+                    if (from == hostOfLobby())
+                    {
+                        Chosen = chosen.Length > 0 ? chosen : null;
+                        Starting = starting;
+                    }
                     break;
                 case MessageType.RequestSave:
                     if (State != Role.Host || id != share) return;
