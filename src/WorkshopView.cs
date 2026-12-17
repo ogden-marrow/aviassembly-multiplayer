@@ -57,7 +57,7 @@ namespace AviassemblyMultiplayer
             nextFrame = Time.unscaledTime + FrameTime;
             angle += 12f * FrameTime;
             float size = Mathf.Max(bounds.extents.magnitude, 1f);
-            float distance = size / Mathf.Sin(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.05f;
+            float distance = size / Mathf.Sin(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.8f;
             var direction = Quaternion.Euler(22f, angle, 0f) * Vector3.back;
             camera.transform.position = bounds.center + direction * distance;
             camera.transform.LookAt(bounds.center);

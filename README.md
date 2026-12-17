@@ -1,6 +1,6 @@
 # Aviassembly Multiplayer
 
-See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.5.0).
+See your friends' planes fly in your world and play one campaign together, over Steam. Early version (0.6.0).
 
 ![Two planes on a runway](https://raw.githubusercontent.com/ogden-marrow/aviassembly-multiplayer/main/docs/flying.jpg)
 
@@ -8,15 +8,17 @@ An unofficial fan mod, not affiliated with the developer of Aviassembly.
 
 ## Use
 
-Everyone installs the mod and starts the game through Steam. A badge at the top of the screen shows the mod is running: grey when ready, green when online, red if something is wrong. Open the mod with **Multiplayer** in the title or pause menu, or **F8**. Lobbies are open to Steam friends only.
+Everyone installs the mod and starts the game through Steam. Open it with **Multiplayer** in the title or pause menu, or **F8**. The window shows the mod's version. Lobbies are open to Steam friends only.
 
 ## Playing together
 
-1. One player clicks **Multiplayer** at the title screen and **Host a game**, then **Invite friends**.
-2. Friends accept the Steam invite. The lobby opens for everyone.
-3. The host chooses a save and presses **Start**. Everyone goes into that save together, in the hangar.
+1. One player clicks **Multiplayer** at the title screen. That opens a lobby. Click **Invite friends**.
+2. Friends accept the Steam invite and see the lobby too.
+3. The host chooses a save and presses **Play**. The host carries on where that save left off. Friends go into the hangar with the plane they last built in this host's game, or the host's plane the first time.
 
-Already in a game? The host can press **Bring friends into this save**, and friends at the title screen are brought in.
+Already in a game? Press **Bring friends into this save**, and friends at the title screen are brought in. **Leave multiplayer** ends it; everyone keeps their copy.
+
+While a friend edits their plane in the hangar, a small window shows it turning, live. Click it to fold it away. The multiplayer window lists the missions in progress.
 
 ## Updates
 
@@ -24,9 +26,7 @@ When a new version is out, the game asks whether to update. Click **Update now**
 
 ## Shared saves
 
-1. One player loads a save and clicks **Share my save**.
-2. Friends, from the title screen, open Multiplayer and click **Play in _name_'s save**. They start in the hangar.
-3. From then on you all share scrap (research), unlocked parts (the tech tree), explored map, missions, random missions and put-out fires. Money earned by anyone is added for everyone, but what you spend comes only out of your own money.
+Everyone in a game shares scrap (research), unlocked parts (the tech tree), explored map, missions, random missions and put-out fires. Money earned from missions, contracts and fires is added for everyone. Spending, and money back from selling parts or undoing an edit, stay your own.
 
 Friends play in a copy named `Shared - name`, and their own saves are not touched. Joining the same player again replaces that copy with theirs (the previous one is kept as `.plane.bak`). When sharing stops, everyone keeps their copy. Only the sharing player's save collects what everyone did while they play, so save it as you normally would.
 

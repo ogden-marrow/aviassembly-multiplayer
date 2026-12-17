@@ -58,12 +58,23 @@ namespace AviassemblyMultiplayer
         public void Choose(string save) { Chosen = save; nextLobby = 0f; }
 
         /// <summary>The saves to choose from, newest first. Copies made by joining a shared save are left out.</summary>
-        public static List<string> RecentSaves()
+        static List<(string name, DateTime time)> recent;
+        static float recentRead = -10f;
+
+        public static List<(string name, DateTime time)> RecentSaves()
+        {
+            // Read from disk once a second at most: the window asks every frame.
+            if (recent != null && Time.unscaledTime - recentRead < 1f) return recent;
+            recentRead = Time.unscaledTime;
+            return recent = ReadSaves();
+        }
+
+        static List<(string name, DateTime time)> ReadSaves()
         {
             var folder = Path.Combine(Application.persistentDataPath, "SaveGames");
-            if (!Directory.Exists(folder)) return new List<string>();
+            if (!Directory.Exists(folder)) return new List<(string, DateTime)>();
             return new DirectoryInfo(folder).GetFiles("*.plane").OrderByDescending(f => f.LastWriteTimeUtc)
-                .Select(f => Path.GetFileNameWithoutExtension(f.Name)).Where(n => !n.StartsWith(FilePrefix)).Take(6).ToList();
+                .Select(f => (Path.GetFileNameWithoutExtension(f.Name), f.LastWriteTimeUtc)).Where(n => !n.Item1.StartsWith(FilePrefix)).Take(6).ToList();
         }
 
         /// <summary>Host: loads the chosen save into the hangar and shares it as soon as it is open.</summary>
@@ -79,18 +90,9 @@ namespace AviassemblyMultiplayer
         void Begin()
         {
             var g = Game;
-            // Everyone starts in the hangar together, so open the host's save there too.
-            var path = Path.Combine(Application.persistentDataPath, "SaveGames", Chosen + ".plane");
-            try
-            {
-                var bytes = File.ReadAllBytes(path);
-                if (bytes.Length > GameModeOffset + 4 && BitConverter.ToInt32(bytes, GameModeOffset) != (int)GameMode.Building)
-                {
-                    BitConverter.GetBytes((int)GameMode.Building).CopyTo(bytes, GameModeOffset);
-                    File.WriteAllBytes(path, bytes);
-                }
-            }
-            catch (Exception e) { Plugin.Log.LogWarning("Could not open " + Chosen + ": " + e.Message); toast("That save could not be opened"); Starting = false; return; }
+            // The host carries on where the save left off: flying from an airport, or in the hangar.
+            if (!File.Exists(Path.Combine(Application.persistentDataPath, "SaveGames", Chosen + ".plane")))
+            { toast("That save could not be found"); Starting = false; return; }
             g.currentSaveFile = Chosen;
             Starting = startWhenLoaded = true;
             loadRequested = Time.unscaledTime;
@@ -124,6 +126,7 @@ namespace AviassemblyMultiplayer
             game = Singleton<MoneyManager>.Instance;
             nextOffer = 0f;
             progress.Rebase();
+            Earnings.Clear();
         }
 
         public void Join()
@@ -204,14 +207,14 @@ namespace AviassemblyMultiplayer
                 else if (game != null && InGame)
                 {
                     State = Role.Guest;
-                    toast("You now share " + nameOf(host) + "'s save");
+                    toast("You joined " + nameOf(host) + "'s game");
+                    RestorePlane();
                 }
                 return;
             }
 
             // Back at the title screen, or another save was loaded.
             if (game == null || Singleton<MoneyManager>.Instance != game) { Stop(); return; }
-            progress.Watch();
             if (State == Role.Host && now >= nextOffer)
             {
                 nextOffer = now + OfferInterval;
@@ -219,6 +222,7 @@ namespace AviassemblyMultiplayer
             }
             if (Game.Loading) return;
             while (incoming.Count > 0) Receive(incoming.Dequeue());
+            if (State == Role.Guest) KeepPlane();
             if (held.Count > 0 && LocalPlane.Flying)
             {
                 SendChanges();
@@ -229,6 +233,41 @@ namespace AviassemblyMultiplayer
             nextCollect = now + CollectInterval;
             SendChanges();
             if (waiting.Count > 0 && !Crashed) SendSave();
+        }
+
+        // A guest's copy of the save holds the host's plane. Each guest's own plane is kept here between games.
+        const int PlaneVersion = 31; // the game's current plane format
+        byte[] keptPlane;
+        float nextKeep;
+        string PlaneFile => Path.Combine(Application.persistentDataPath, "AviassemblyMultiplayer", "plane-" + host + ".bin");
+
+        void KeepPlane()
+        {
+            if (GameManager.gameMode != GameMode.Building || Time.unscaledTime < nextKeep) return;
+            nextKeep = Time.unscaledTime + 2f;
+            var storage = Singleton<PlaneStorage>.Instance;
+            if (storage == null) return;
+            var bytes = storage.SaveToStream().ToArray();
+            if (keptPlane != null && bytes.SequenceEqual(keptPlane)) return;
+            keptPlane = bytes;
+            Directory.CreateDirectory(Path.GetDirectoryName(PlaneFile));
+            File.WriteAllBytes(PlaneFile, bytes);
+        }
+
+        void RestorePlane()
+        {
+            keptPlane = null;
+            var storage = Singleton<PlaneStorage>.Instance;
+            if (!File.Exists(PlaneFile) || storage == null || GameManager.gameMode != GameMode.Building) return;
+            try
+            {
+                var bytes = File.ReadAllBytes(PlaneFile);
+                storage.LoadFromStream(new MemoryStream(bytes), PlaneVersion);
+                Singleton<BuildingCamera>.Instance?.UpdateOrigin(true);
+                keptPlane = bytes;
+                Plugin.Log.LogInfo("Put back your own plane");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Could not put back your plane: " + e.Message); }
         }
 
         void SendChanges()
@@ -370,6 +409,7 @@ namespace AviassemblyMultiplayer
             if (State != Role.Loading) return;
             game = Singleton<MoneyManager>.Instance;
             progress.Rebase();
+            Earnings.Clear();
         }
 
         byte[] Message(MessageType type, Action<BinaryWriter> write = null)

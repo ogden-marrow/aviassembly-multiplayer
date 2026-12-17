@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <AssemblyName>AviassemblyMultiplayerUpdater</AssemblyName>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <DebugType>none</DebugType>
     <BepInExCore Condition="'$(BepInExCore)'==''">$(HOME)/SteamLibrary/steamapps/common/Aviassembly/BepInEx/core</BepInExCore>

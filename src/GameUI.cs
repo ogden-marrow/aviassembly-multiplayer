@@ -26,13 +26,13 @@ namespace AviassemblyMultiplayer
         TMP_FontAsset font;
         Sprite rounded, circle;
 
-        GameObject canvas, panel, dim, pill, invite, toast;
-        Image pillDot, panelDot;
-        TextMeshProUGUI pillText, statusText, inviteText, toastText, help;
+        GameObject canvas, panel, dim, invite, toast, missionsCard;
+        Image panelDot;
+        TextMeshProUGUI missionsText, statusText, inviteText, toastText, help;
         GameObject hostButton, inviteButton, shareButton, startButton, leave, playersCard, savesCard;
         TextMeshProUGUI shareText, startText, savesTitle;
         readonly List<(GameObject button, Image image, TextMeshProUGUI text)> saveButtons = new List<(GameObject, Image, TextMeshProUGUI)>();
-        bool wasConnected;
+        bool wasConnected, wasAtTitle;
         GameObject updateBox, updateYes, updateNo;
         TextMeshProUGUI updateText, updateYesText;
         string updateVersion;
@@ -46,12 +46,20 @@ namespace AviassemblyMultiplayer
         GameObject menuButton, pauseButton;
         PhotoModeManager photo;
         float toastUntil, nextSearch;
-        bool docked;
+        bool screenClear = true;
 
         public GameUI(Multiplayer mod) { this.mod = mod; }
 
         public void Toggle() { if (panel != null) panel.SetActive(!panel.activeSelf); }
         public void Open() { if (panel != null) panel.SetActive(true); }
+
+        /// <summary>The Multiplayer button: opens the window and, if not in a lobby yet, starts one to invite friends to.</summary>
+        void OpenLobby()
+        {
+            Open();
+            var steam = mod.Steam;
+            if (steam.Ready && !steam.Connected && !steam.Busy && steam.PendingInvite == null) steam.Host();
+        }
 
         public void Toast(string text)
         {
@@ -79,16 +87,14 @@ namespace AviassemblyMultiplayer
             else if (steam.Busy) { color = Amber; text = "Connecting..."; }
             else if (steam.Connected) { color = Green; text = players == 1 ? "Online, waiting for friends" : $"Online, {players} players"; }
             else { color = Idle; text = "Multiplayer ready"; }
-            pillDot.color = panelDot.color = color;
-            pillText.text = $"{text}  <color=#8a8a8a>{mod.MenuKey}</color>";
-            pill.SetActive(photo == null || photo.regularCanvas == null || photo.regularCanvas.isActiveAndEnabled);
+            panelDot.color = color;
+            // Photo mode hides the game's interface, so hide ours too.
+            screenClear = photo == null || photo.regularCanvas == null || photo.regularCanvas.isActiveAndEnabled;
 
             // The game's radio, mission popups and warnings come first.
             bool busy = GameIsTalking();
-            if (busy) pill.SetActive(false);
             // A message that had to wait stays up once the way is clear.
             if (busy && toastUntil > Time.unscaledTime) toastUntil = Time.unscaledTime + 4f;
-            Dock(GameManager.gameMode == GameMode.Building && Singleton<GameManager>.Instance != null && !Singleton<GameManager>.Instance.inMenu);
 
             toast.SetActive(!busy && Time.unscaledTime < toastUntil);
             invite.SetActive(!busy && steam.PendingInvite.HasValue);
@@ -110,6 +116,9 @@ namespace AviassemblyMultiplayer
             bool atTitle = game != null && game.inMenu && !game.Loading;
             if (steam.Connected && !wasConnected && atTitle) panel.SetActive(true);
             wasConnected = steam.Connected;
+            // The lobby's job is done once the game is open.
+            if (wasAtTitle && game != null && !game.inMenu && !game.Loading) panel.SetActive(false);
+            if (game != null && !game.Loading) wasAtTitle = atTitle;
 
             if (!panel.activeSelf) { dim.SetActive(false); return; }
             dim.SetActive(game != null && game.inMenu);
@@ -123,8 +132,8 @@ namespace AviassemblyMultiplayer
                 : !steam.Connected ? (steam.Status == "Not connected" ? "Host a game, or accept a friend's Steam invite." : steam.Status)
                 : shared.State == SharedSave.Role.Loading ? $"Loading {Plain(shared.Partner)}'s save..."
                 : shared.Starting ? (isHost ? "Starting..." : "The host is starting. Get ready...")
-                : lobby ? (isHost ? (shared.Chosen == null ? "Choose a save, then press Start." : "Press Start when everyone is here.")
-                    : shared.Chosen == null ? "Waiting for the host to choose a save." : $"The host chose {Plain(shared.Chosen)}. Waiting for Start.")
+                : lobby ? (isHost ? (steam.Peers.Count == 0 ? "Invite friends, choose a save, then press Play." : shared.Chosen == null ? "Choose a save, then press Play." : "Press Play when everyone is here.")
+                    : shared.Chosen == null ? "Waiting for the host to choose a save." : $"The host chose {Plain(shared.Chosen)}. Waiting for Play.")
                 : text;
 
             hostButton.SetActive(steam.Ready && !steam.Connected);
@@ -140,24 +149,34 @@ namespace AviassemblyMultiplayer
                     var (button, image, label) = saveButtons[i];
                     button.SetActive(i < saves.Count);
                     if (i >= saves.Count) continue;
-                    bool selected = saves[i] == shared.Chosen;
+                    bool selected = saves[i].name == shared.Chosen;
                     image.color = selected ? Orange : Color.white;
                     label.color = selected ? Color.white : Ink;
-                    label.text = Plain(saves[i]);
+                    label.text = Plain(saves[i].name) + "  <color=" + (selected ? "#ffffffb0" : "#8a8a8a") + ">" + Ago(saves[i].time) + "</color>";
                 }
             }
             startButton.SetActive(picking);
-            startText.text = shared.Chosen == null ? "Start" : "Start: " + Plain(shared.Chosen);
+            startText.text = shared.Chosen == null ? "Play" : "Play " + Plain(shared.Chosen);
             startButton.GetComponent<Image>().color = shared.Chosen == null ? Grey : Orange;
             startText.color = shared.Chosen == null ? Faint : Color.white;
             inviteButton.SetActive(steam.Connected && !shared.Starting);
+            // Alone in the lobby, inviting is the next thing to do.
+            bool alone = steam.Peers.Count == 0;
+            inviteButton.GetComponent<Image>().color = alone ? Orange : Grey;
+            inviteButton.GetComponentInChildren<TextMeshProUGUI>().color = alone ? Color.white : Ink;
             // In a game: bring friends into it, or stop.
-            shareButton.SetActive(steam.Connected && !atTitle && (sharing ? shared.State != SharedSave.Role.Loading : shared.CanShare));
+            // Leaving stops sharing too, so there is only one way out.
+            shareButton.SetActive(steam.Connected && !atTitle && !sharing && shared.CanShare);
             shareText.text = sharing ? "Stop sharing this save" : "Bring friends into this save";
             leave.SetActive(steam.Connected);
+            leave.GetComponentInChildren<TextMeshProUGUI>().text = atTitle ? "Leave lobby" : "Leave multiplayer";
             help.gameObject.SetActive(!steam.Connected || sharing);
             help.text = !steam.Connected ? "Your friends need this mod too. Lobbies are open to Steam friends only."
                 : SharingHelp(shared);
+
+            var missionList = sharing && !atTitle ? Missions.Describe() : "";
+            missionsCard.SetActive(missionList.Length > 0);
+            missionsText.text = missionList;
 
             var list = mod.Players().ToList();
             if (steam.Connected) list.Insert(0, ("You", (isHost ? "host, " : "") + (LocalPlane.Flying ? "flying" : atTitle ? "in the lobby" : "in the game")));
@@ -169,6 +188,13 @@ namespace AviassemblyMultiplayer
                 rows[i].name.text = Plain(list[i].name);
                 rows[i].state.text = list[i].state;
             }
+        }
+
+        static string Ago(System.DateTime time)
+        {
+            var span = System.DateTime.UtcNow - time;
+            return span.TotalMinutes < 1 ? "just now" : span.TotalHours < 1 ? $"{(int)span.TotalMinutes} min ago"
+                : span.TotalDays < 1 ? $"{(int)span.TotalHours} h ago" : $"{(int)span.TotalDays} d ago";
         }
 
         static string SharingHelp(SharedSave shared)
@@ -190,23 +216,6 @@ namespace AviassemblyMultiplayer
             return warnings != null && warnings.flightWarning != null && warnings.flightWarning.gameObject.activeInHierarchy;
         }
 
-        // The hangar has its own bar across the top, so sit at the bottom there.
-        void Dock(bool bottom)
-        {
-            if (bottom == docked) return;
-            docked = bottom;
-            DockAt(pill, bottom, 14);
-            DockAt(toast, bottom, 74);
-            DockAt(invite, bottom, 134);
-        }
-
-        static void DockAt(GameObject o, bool bottom, float margin)
-        {
-            var r = (RectTransform)o.transform;
-            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, bottom ? 0f : 1f);
-            r.anchoredPosition = new Vector2(0, bottom ? margin : -margin);
-        }
-
         // Player names are other people's text: keep TextMeshPro from reading tags in them.
         static string Plain(string name) => "<noparse>" + (name ?? "?").Replace("</noparse>", "") + "</noparse>";
 
@@ -220,7 +229,7 @@ namespace AviassemblyMultiplayer
         {
             if (canvas == null) return;
             var game = Singleton<GameManager>.Instance;
-            bool show = view != null && game != null && !game.inMenu && !game.Loading && pill.activeSelf;
+            bool show = view != null && game != null && !game.inMenu && !game.Loading && screenClear && !panel.activeSelf;
             if (workshop == null)
             {
                 if (!show) return;
@@ -240,7 +249,8 @@ namespace AviassemblyMultiplayer
             workshopPicture.texture = view.Picture;
             workshopPicture.gameObject.SetActive(!workshopSmall);
             workshopTitle.text = (workshopSmall ? "+ " : "") + Plain(name) + "'s workshop  <color=#737373>" + view.Parts + " parts</color>";
-            Place(workshop, Vector2.zero, new Vector2(24, 24), new Vector2(520, workshopSmall ? 52 : 374));
+            // Right side, middle: the hangar keeps its tools in the corners and along the top and bottom.
+            Place(workshop, new Vector2(1f, 0.5f), new Vector2(-24, 0), new Vector2(520, workshopSmall ? 52 : 374));
         }
 
         readonly List<GameObject> mapMarkers = new List<GameObject>();
@@ -300,7 +310,7 @@ namespace AviassemblyMultiplayer
             if (canvas == null) return;
             int used = 0;
             var cam = FlightCamera();
-            if (cam != null && pill.activeSelf)
+            if (cam != null && screenClear)
                 foreach (var (name, position) in mod.VisiblePlanes())
                 {
                     if (used == tags.Count) tags.Add(NewTag());
@@ -350,23 +360,10 @@ namespace AviassemblyMultiplayer
             scaler.referenceResolution = new Vector2(2560, 1440);
             scaler.matchWidthOrHeight = 0.5f;
 
-            BuildPill();
             BuildPanel();
             BuildPopups();
             panel.SetActive(false);
             return true;
-        }
-
-        void BuildPill()
-        {
-            pill = Box(canvas.transform, "Status", Color.white, 5f);
-            Place(pill, new Vector2(0.5f, 1f), new Vector2(0, -14), new Vector2(0, 48));
-            pill.AddComponent<Button>().onClick.AddListener(Toggle);
-            pill.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
-            Row(pill, 12, new RectOffset(20, 20, 0, 0));
-            pill.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            pillDot = Dot(pill.transform);
-            pillText = Text(pill.transform, "", 24, Ink, TextAlignmentOptions.Left);
         }
 
         void BuildPanel()
@@ -390,6 +387,7 @@ namespace AviassemblyMultiplayer
             panel.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             Text(panel.transform, "Multiplayer", 44, Ink, TextAlignmentOptions.Center);
+            Text(panel.transform, "Version " + Plugin.Version + "   ·   " + mod.MenuKey + " opens this window", 20, Faint, TextAlignmentOptions.Center);
 
             var status = CardBox(panel.transform, "Status");
             Row(status, 14, new RectOffset(18, 18, 14, 14));
@@ -413,6 +411,13 @@ namespace AviassemblyMultiplayer
                 rows.Add((row, name, Text(row.transform, "", 24, Faint, TextAlignmentOptions.Right)));
             }
 
+            missionsCard = CardBox(panel.transform, "Missions");
+            var missions = missionsCard.AddComponent<VerticalLayoutGroup>();
+            missions.padding = new RectOffset(18, 18, 12, 12);
+            missions.childControlHeight = missions.childControlWidth = true;
+            missionsText = Text(missionsCard.transform, "", 23, Ink, TextAlignmentOptions.Left);
+            missionsText.textWrappingMode = TextWrappingModes.Normal;
+
             hostButton = Button(panel.transform, "Host a game", Orange, mod.Steam.Host, out _);
 
             savesCard = CardBox(panel.transform, "Saves");
@@ -428,13 +433,13 @@ namespace AviassemblyMultiplayer
                 var b = Button(savesCard.transform, "", Color.white, () =>
                 {
                     var list = SharedSave.RecentSaves();
-                    if (index < list.Count) mod.Shared.Choose(list[index]);
+                    if (index < list.Count) mod.Shared.Choose(list[index].name);
                 }, out var label);
                 b.GetComponent<LayoutElement>().preferredHeight = 50;
                 label.fontSize = 25;
                 saveButtons.Add((b, b.GetComponent<Image>(), label));
             }
-            startButton = Button(panel.transform, "Start", Orange, () => { mod.Shared.Start(); }, out startText);
+            startButton = Button(panel.transform, "Play", Orange, () => { mod.Shared.Start(); }, out startText);
 
             inviteButton = Button(panel.transform, "Invite friends", Grey, mod.Steam.Invite, out _);
             shareButton = Button(panel.transform, "", Grey, () =>
@@ -452,7 +457,8 @@ namespace AviassemblyMultiplayer
         void BuildPopups()
         {
             toast = Box(canvas.transform, "Toast", Color.white, 5f);
-            Place(toast, new Vector2(0.5f, 1f), new Vector2(0, -74), new Vector2(0, 48));
+            // Bottom centre is free in the hangar and in flight; the game puts its own tips and radio at the top.
+            Place(toast, new Vector2(0.5f, 0f), new Vector2(0, 24), new Vector2(0, 48));
             Row(toast, 0, new RectOffset(24, 24, 0, 0));
             toast.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             toastText = Text(toast.transform, "", 24, Ink, TextAlignmentOptions.Center);
@@ -482,7 +488,7 @@ namespace AviassemblyMultiplayer
             updateBox.SetActive(false);
 
             invite = Box(canvas.transform, "Invite", Color.white, 5f);
-            Place(invite, new Vector2(0.5f, 1f), new Vector2(0, -134), new Vector2(480, 0));
+            Place(invite, new Vector2(0.5f, 0f), new Vector2(0, 90), new Vector2(480, 0));
             var column = invite.AddComponent<VerticalLayoutGroup>();
             column.padding = new RectOffset(20, 20, 16, 20);
             column.spacing = 12;
@@ -555,7 +561,7 @@ namespace AviassemblyMultiplayer
             foreach (var t in copy.GetComponentsInChildren<TMP_Text>(true)) t.text = label;
             var button = copy.GetComponent<Button>();
             button.onClick = new Button.ButtonClickedEvent();
-            button.onClick.AddListener(Open);
+            button.onClick.AddListener(OpenLobby);
             return copy;
         }
 

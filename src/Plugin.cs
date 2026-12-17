@@ -12,7 +12,7 @@ namespace AviassemblyMultiplayer
     {
         public static ManualLogSource Log;
 
-        public const string Version = "0.5.0";
+        public const string Version = "0.6.0";
 
         void Awake()
         {
@@ -23,6 +23,7 @@ namespace AviassemblyMultiplayer
             // A separate object, because the game's scene changes can take the plugin's own one down.
             var host = new GameObject("AviassemblyMultiplayer") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(host);
+            Earnings.Patch();
             host.AddComponent<Multiplayer>().Init(menuKey, echo, update);
             Log.LogInfo("Loaded. Press " + menuKey.Value + " for the multiplayer window.");
         }

@@ -45,7 +45,8 @@ namespace AviassemblyMultiplayer
             root.transform.SetPositionAndRotation(where, Quaternion.identity);
             root.SetActive(true);
             bool first = true;
-            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            // Meshes only: effects and trails can be far larger than the plane.
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             {
                 if (first) { bounds = r.bounds; first = false; }
                 else bounds.Encapsulate(r.bounds);

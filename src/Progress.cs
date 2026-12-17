@@ -95,7 +95,6 @@ namespace AviassemblyMultiplayer
     {
         struct QuestState { public bool Completed; public int Amount; public float Reward; }
 
-        float lastMoney, earned;
         int scrap, advancedScrap, parts, generated;
         HashSet<Vector2Int> knownCells = new HashSet<Vector2Int>();
         // Map cells from others that arrived while the map was not loaded.
@@ -122,8 +121,6 @@ namespace AviassemblyMultiplayer
         /// <summary>Takes the save as it is now as the point to measure changes from.</summary>
         public void Rebase()
         {
-            lastMoney = Singleton<MoneyManager>.Instance.money;
-            earned = 0f;
             scrap = Research.researchPoints;
             advancedScrap = Research.advancedResearchPoints;
             parts = Research.unlockedParts.Count;
@@ -142,27 +139,13 @@ namespace AviassemblyMultiplayer
             firesOut = OutFires() ?? firesOut;
         }
 
-        /// <summary>
-        /// Call every frame. Only money gained in flight counts as earned: in the hangar, money goes up when parts
-        /// are sold back or an edit is undone, and that is the player's own budget, not income to share.
-        /// </summary>
-        public void Watch()
-        {
-            var game = Singleton<GameManager>.Instance;
-            float now = Singleton<MoneyManager>.Instance.money;
-            if (now > lastMoney && GameManager.gameMode == GameMode.Flying && game != null && !game.Loading && !game.inMenu)
-                earned += now - lastMoney;
-            lastMoney = now;
-        }
-
         /// <summary>Everything the player changed since the last call.</summary>
         public ProgressChange Collect()
         {
-            Watch();
             FlushCells();
             var change = new ProgressChange
             {
-                Earned = earned,
+                Earned = Earnings.Take(),
                 Scrap = Research.researchPoints - scrap,
                 AdvancedScrap = Research.advancedResearchPoints - advancedScrap,
                 Parts = Research.unlockedParts.Skip(parts).Where(p => p != null).Select(p => p.name).ToList(),
@@ -202,7 +185,6 @@ namespace AviassemblyMultiplayer
         /// <summary>Applies another player's changes. Call Collect first, or the player's own unsent ones are lost.</summary>
         public void Apply(ProgressChange change, Action<string> announce)
         {
-            Watch();
             try { ApplyAll(change, announce); pendingCells.UnionWith(change.Cells); FlushCells(); }
             finally { Rebase(); } // or a half-applied change would go back out as our own
         }
@@ -271,7 +253,6 @@ namespace AviassemblyMultiplayer
             knownCells.UnionWith(fresh);
             // Redraws the fog texture the map shows; it needs the map to work out where cells go.
             if (Singleton<Map>.Instance != null) Singleton<FogOfWar>.Instance.GetFogOfWarTexture();
-            Plugin.Log.LogInfo($"Revealed {fresh.Count} map cells found by others");
         }
 
         static QuestState StateOf(Quest q) => new QuestState { Completed = q.completed, Amount = (q as DeliveryQuest)?.amount ?? 0, Reward = q.reward };

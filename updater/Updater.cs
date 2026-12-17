@@ -27,6 +27,7 @@ namespace AviassemblyMultiplayerUpdater
                     var target = staged.Substring(0, staged.Length - ".new".Length);
                     File.Copy(staged, target, true);
                     File.Delete(staged);
+                    File.Delete(staged + ".version");
                 }
             }
             catch (System.Exception) { /* try again at the next start */ }

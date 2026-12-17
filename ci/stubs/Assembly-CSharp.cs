@@ -83,10 +83,14 @@ public class ContinentType : ScriptableObject { }
 public class ContinentData { public ContinentType continentType; }
 public class ContinentManager : Singleton<ContinentManager> { public List<ContinentData> continents; public ContinentData GetClosestContinent(Vector3 worldPos) => null; }
 
-public class CargoType : ScriptableObject { }
+public class CargoType : ScriptableObject { public string GetCargoName() => null; }
+public class AirportData : ScriptableObject { public string airportName; }
 public class AirportManager : Singleton<AirportManager> { public List<Airport> airports; public CargoType CargoTypeFromName(string name) => null; }
-public class Airport { public string id; public Quest currentQuest; public List<Quest> allQuests; public bool questInitialized; }
+public class Airport { public string id; public AirportData data; public Quest currentQuest; public List<Quest> allQuests; public bool questInitialized; }
 public class QuestGenerator : Singleton<QuestGenerator> { }
 public abstract class Quest { public string questID, questName; public Airport questGiver; public float reward; public Quest followupQuest; public bool completed; }
-public class DeliveryQuest : Quest { public CargoType cargoType; public int amount; }
+public class DeliveryQuest : Quest { public Airport deliveryAirport; public CargoType cargoType; public int amount; }
 public class ContainerQuest : Quest { public List<Quest> childQuests; }
+
+public class PlaneStorage : Singleton<PlaneStorage> { public System.IO.MemoryStream SaveToStream() => null; public void LoadFromStream(System.IO.MemoryStream stream, int version) { } }
+public class BuildingCamera : Singleton<BuildingCamera> { public void UpdateOrigin(bool instantant) { } }
