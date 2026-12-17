@@ -15,6 +15,7 @@ namespace UnityEngine.UI
         public Type type { get; set; }
         public float pixelsPerUnitMultiplier { get; set; }
     }
+    public class RawImage : MaskableGraphic { public Texture texture { get; set; } }
     public class Shadow : UIBehaviour { public Color effectColor { get; set; } public Vector2 effectDistance { get; set; } }
     public class GraphicRaycaster : UIBehaviour { }
     public class CanvasScaler : UIBehaviour
