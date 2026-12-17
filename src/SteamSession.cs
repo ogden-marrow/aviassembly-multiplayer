@@ -178,7 +178,7 @@ namespace AviassemblyMultiplayer
 
         public void Send(ulong peer, byte[] data, bool reliable)
         {
-            if (!SteamNetworking.SendP2PPacket(peer, data, data.Length, Channel, reliable ? P2PSend.Reliable : P2PSend.UnreliableNoDelay))
+            if (!SteamNetworking.SendP2PPacket(peer, data, data.Length, Channel, reliable ? P2PSend.Reliable : P2PSend.Unreliable))
                 Plugin.Log.LogWarning($"Steam refused a {data.Length}-byte packet");
         }
 

@@ -7,7 +7,7 @@ namespace AviassemblyMultiplayer
     public class RemotePlane
     {
         const double Delay = 0.12;
-        const double MaxExtrapolation = 0.3;
+        const double MaxExtrapolation = 1.0;
 
         class Propeller { public Transform Transform; public float Speed; public float Throttle; }
 
